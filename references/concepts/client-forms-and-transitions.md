@@ -50,7 +50,7 @@ button does not. Put the buttons in the body (see `view-author-guide.md` §3.5).
 | Need | Form placement | Transition carrying the input | Why |
 |---|---|---|---|
 | Enter data once, then the flow moves on (no going back) | state view, button = R1 command | `schema` = the input schema, `view: null` | R1 fires once; R2's menu form is a duplicate only if someone uses the menu |
-| Enter data, **and a later step can send the person back to edit it** (Edit / Düzenle / correction loop) | state view, button = R1 command, `loadData: true` | **`schema: null`, `view: null`**, plus an `ITransitionMapping` that whitelists the input fields (§3) | R3: with a schema, "Edit → resubmit unchanged" is refused |
+| Enter data, **and a later step can send the person back to edit it** (Edit / Düzenle / correction loop) | state view, button = R1 command, `loadData: true` (declare it explicitly — since 0.0.107 a transition view's `loadData: false` is honoured and the form opens empty) | **`schema: null`, `view: null`**, plus an `ITransitionMapping` that whitelists the input fields (§3) | R3: with a schema, "Edit → resubmit unchanged" is refused |
 | Optional input on a later step (a note on Approve) | transition view (`Dialog` root, `mdi: popup`) | `schema` = that small schema | the person opens it deliberately; R3 does not bite because they type |
 | A step that takes no input (Approve, Edit, Cancel) | button in the state view | closed empty schema (§4) | R3 does not apply to an empty schema the client knows asks nothing; the runtime refuses any smuggled body |
 | Multi-step wizard | `stateType: 5`, form on the single transition | as the wizard needs | `workflow-types.md` "wizard view placement" |

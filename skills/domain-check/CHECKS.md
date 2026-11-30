@@ -551,6 +551,79 @@ floating line, ask how many versions the referenced components have; a short his
 [resource-lock.md](../../references/concepts/resource-lock.md),
 [runtime-operations.md](../../references/concepts/runtime-operations.md) § Component cache.
 
+## 23. `.csx` mappings a block can replace (0.0.107)
+
+**Scanner:** the `## surum gecisi (0.0.107)` block (printed only when `runtimeVersion` >= 0.0.107;
+below that one line says blocks need 0.0.107), plus `blockMigration` in `--json`. `--runtime-version
+0.0.107` reads the gates as if the package were already there (what-if before a bump).
+
+Runtime 0.0.107 added declarative `select` / `into` / `set` blocks on task bindings, transition
+`output`, SubFlow (`S`) `input` / `output`, event `input`, and workflow / function `output`. The
+scanner lists every `.csx` (`mapping` with `location` / `code`, and a script-shaped workflow or
+function `output`) on those sites, reads the script (the file at `location`, else the inline `code`,
+base64 unless `encoding` is `NAT`) and puts it in one of three buckets (`bucket` in `--json`).
+Every `aday` and `incele` item is **Yapılsa iyi olur**, never Yapılmalı: the `.csx` keeps working.
+The gain is readability, publish-time checking, a 15x cheaper compile on the first call after a
+publish or pod start and less memory per mapping; a compiled `.csx` is 1–2 µs faster per call, so
+never sell the migration as speed
+([declarative-task-mappings.md § Version gate](../../references/concepts/declarative-task-mappings.md#version-gate--which-form-to-scaffold)).
+
+| Scanner line | Bucket | What it means | Recommend |
+|---|---|---|---|
+| `bloga cevrilebilir .csx` | `aday` | no reason found on a block-capable site | offer `migrate-to-blocks` first; read the script — the scan is a text heuristic |
+| `incele — yalniz yumusak neden` | `incele` | only soft reasons: a block usually can, the author decides | offer after the `aday` items, one at a time, with the reasons shown |
+| `.csx kalir — blok yapamaz` | `kalir` | at least one hard reason | never convert; it is the inventory of what stays and why |
+| `.csx mapping (N) — declarative bloklar runtime 0.0.107+ ister` | — | runtime below 0.0.107 | no migration; mention it only next to a runtime bump |
+
+**Hard reasons (`kalir`):** FanOut / Notification / Human task binding, SubProcess (`P`) mapping, an
+empty, unreadable or `REF` script; `GetSecret*`, `GetFileAsync`, `context.Related`, `DecryptAsync`,
+`InstanceQuery`, `Selector`, `for` / `foreach` / `while` / `do`, `throw`, `byte[]` / `ScriptFile`,
+`Mutations`, a `using` outside `System` / `BBT.`, an `await` other than `await Task.FromResult`, a
+`scripts.helpers` class name or a `*Helper.` class, more than 60 code lines.
+
+**Soft reasons (`incele`):** a `Log*` call (a block drops the log line — say so), `ScriptBase`
+safe-access helpers (`GetPropertyValue`, `HasProperty`, `SetProperty`, `CreateObject`, `List*` …;
+a block reads a missing value as null and writes nothing, so these guards are usually unnecessary),
+`try` / `catch`, a method other than the interface's handlers, LINQ / lambdas, `GetConfigValue`
+outside a task binding (check whether `config.get` reaches the value there — it exists only in task
+mappings), 1–3 `if` (a ternary each) or more than 3 `if`.
+
+**Verify:** open each candidate before proposing it — the scanner reads text, not semantics (a
+dynamic member read that may be absent, a culture-sensitive number format, a header read through
+the indexer). A transition `mapping` on an automatic or scheduled transition is not listed: those
+transitions take neither form.
+
+**Docs:** toolkit references
+[declarative-task-mappings.md](../../references/concepts/declarative-task-mappings.md),
+[mapping-types.md](../../references/concepts/mapping-types.md); the `migrate-to-blocks` skill.
+
+## 24. Behaviour changes of runtime 0.0.107
+
+**Scanner:** the `## davranis degisiklikleri (0.0.107)` block, plus `behaviour107` in
+`--json`. Printed whatever the runtime: each line says "simdi gecerli" on 0.0.107+ and "0.0.107'e
+geciste" below it, so it doubles as the upgrade to-do list.
+
+| Line | What changes on 0.0.107 | Recommend |
+|---|---|---|
+| `!! errorBoundary'siz task` | a task that answers a business failure with no boundary on the task, its state or the workflow now **faults the transition** with an incident (vnext #1312); before, the hook stopped silently and the transition completed | per task: `Ignore` / `Log` boundary for tolerated codes, a boundary `transition` for an expected path change, nothing for a real fault. Script/local tasks that cannot business-fail can stay |
+| `Ignore/Log kurali olan workflow` | the tasks after a failure handled by `Ignore` / `Log` now run (before, the hook stopped there) | check that the later tasks tolerate the earlier one having failed; use `Abort` or a condition where they do not |
+| `elle kimlik aktarimi` | an instance-call mapping (SubFlow `S` start, StartTrigger / DirectTrigger / SubProcess / GetInstance*) that copies `sub` / `act_sub` from `Headers` is redundant — an absent key is filled from the caller (#1310) | drop the copy |
+| `!! bos kimlik basligi` | a blank `sub` / `act_sub` / `position` / `client_id` / `role` on an instance call now **withholds** the credential; up to 0.0.106 it was refilled from the caller | blank only where the identity must not reach the target; otherwise remove the key |
+| `!! SubFlow mapping Headers = new { … }` | an anonymous-object `Headers` fails the SubFlow start with `Instance:100023` (it was silently ignored) | `Dictionary<string, string?>` or `ExpandoObject` |
+| `transition view loadData:false` | the form now opens **empty** (#1319); before, it opened pre-filled with the record | keep `false` for fresh input; `loadData: true` for an edit form |
+| `HTTP task body'sinde base64` | heuristic: an `HttpTask` mapping that base64-encodes into `SetBody` / `SetRawBody` | if the target is an upload API, `AddMultipartFile` (0.0.107, #1355) |
+
+**Verify:** the credential and base64 lines read text, not semantics — open each file. A Notification
+or HTTP task's headers keep the fill-when-blank rule and are not listed.
+
+**Docs:** toolkit references
+[incidents-and-retry.md](../../references/concepts/incidents-and-retry.md) §3,
+[roles-and-authorization.md](../../references/concepts/roles-and-authorization.md) § Credential headers,
+[state-function-response.md](../../references/concepts/state-function-response.md),
+[task-types.md](../../references/concepts/task-types.md) § 6 Http — file uploads; vnext-meta migrations
+`unbounded-task-failure-faults-transition`, `same-domain-subflow-carries-caller-credential`,
+`transition-view-load-data-honoured`.
+
 ## Tooling (optional)
 
 If the user asks about build or validation speed, the template tooling at the domain root is

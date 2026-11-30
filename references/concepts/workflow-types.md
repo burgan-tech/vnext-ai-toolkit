@@ -206,7 +206,7 @@ State type check:
 | Attribute | SubFlow (`S`) | SubProcess (`P`) |
 |-----------|---------------|------------------|
 | Started by | state `stateType: 4` + `subFlow.type: "S"` (pipeline step 70) | **SubProcess task (type 14)** in `onExecutionTasks`/`onEntries`; state-level `"P"` is rejected at publish since 0.0.95 (#1026) |
-| Start / forward | **synchronous** in the parent's pipeline (#968, 0.0.91); a failed start **faults the parent** with an incident, retry repeats the start (#1026) | task executor starts the child and creates the correlation; parent continues |
+| Start / forward | **synchronous** in the parent's pipeline (#968, 0.0.91); a failed start **faults the parent** with an incident, retry repeats the start (#1026); a child whose start mapping fails is rolled back and leaves no instance (0.0.107, #1332) | task executor starts the child and creates the correlation; parent continues |
 | Parent status | parent shows the child's status as `status` / `effectiveStatus` (#983); since 0.0.100 a forwardable parent transition is **proxied** to the leaf, which validates and answers synchronously (`runtime-operations.md` §1) | independent; not projected upward |
 | Data | child input from `ISubFlowMapping.InputHandler`; output merged by `OutputHandler` | own data; results come back only via explicit tasks/events |
 | Discovery | `correlations[]` in the state body lists active + completed children with `terminalOutcome` (#856) | listed in `correlations[]` with `subFlowType: "P"`; not followed by state/long-poll/human-task descent |

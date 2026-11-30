@@ -74,6 +74,26 @@ check(k["lockStateBoundaryUnavailable"] == ["limit-reserve::idle.onError[1] -> r
 check(len(k["lockBoundaryTargetHasLock"]) == 2, f"boundary target with lock: {k['lockBoundaryTargetHasLock']}")
 check(len(k["lockBoundaryReroutes"]) == 2, f"200010 reroutes: {k['lockBoundaryReroutes']}")
 check(k["floatingRefs"] > 0, "floating component references not counted")
+bm = o["blockMigration"]
+bucket = lambda b: [x["where"] for x in bm["sites"] if x["bucket"] == b]
+check(bucket("aday") == ["child-call::child.subFlow", "fn-cities::task [http-get-cities]"], f"block migration aday: {bucket('aday')}")
+check(bucket("incele") == ["child-call::read.onEntries [get-parent]", "ext-cities::task [http-get-cities]"],
+      f"block migration incele: {bucket('incele')}")
+check(bm["candidates"] == 2 and bm["review"] == 2 and bm["stays"] == len(bm["sites"]) - 4, f"bucket counts: {bm}")
+check(bm["stayReasons"].get("binary yanit (byte[]/ScriptFile)", 0) >= 1, f"byte[] upload not kept as .csx: {bm['stayReasons']}")
+check(any(r.startswith("log cagrisi") for r in bm["reviewReasons"]), f"log call not a soft reason: {bm['reviewReasons']}")
+check(bm["stayReasons"].get("secret okuma (GetSecret*)", 0) >= 1, f"secret read not kept as .csx: {bm['stayReasons']}")
+check(o["gates"]["ge_0_0_107"] is False, "0.0.107 gate on a 0.0.103 fixture")
+b7 = o["behaviour107"]
+check("child-call::read.onEntries [get-parent]" in b7["unboundedTasks"], f"unbounded task: {b7['unboundedTasks']}")
+check(not any("http-get-cities" in x and x.startswith("child-call") for x in b7["unboundedTasks"]),
+      "a task with its own errorBoundary listed as unbounded")
+check(b7["ignoreLogRules"] == ["child-call"], f"Ignore/Log workflows: {b7['ignoreLogRules']}")
+check(any("ReadParentMapping" in x for x in b7["credentialForward"]), f"credential forward: {b7['credentialForward']}")
+check(any("ReadParentMapping" in x for x in b7["credentialBlank"]), f"blank credential: {b7['credentialBlank']}")
+check(any("ChildStartMapping" in x for x in b7["subflowHeadersShape"]), f"anonymous Headers: {b7['subflowHeadersShape']}")
+check(b7["loadDataFalseTransitionViews"] == ["child-call::read->go"], f"loadData false: {b7['loadDataFalseTransitionViews']}")
+check(any("UploadScanMapping" in x for x in b7["base64HttpBody"]), f"base64 body: {b7['base64HttpBody']}")
 
 if fail:
     print("FAIL domain-check smoke test:")
@@ -87,3 +107,18 @@ EOF
 if python3 "$scan" "$fixture" --schema-dir "$schemas" --no-fetch | grep -q '!! ENUM'; then
   echo "FAIL domain-check human output contains !! ENUM"; exit 1
 fi
+
+# check 23: below 0.0.107 one line and no migration block; --runtime-version 0.0.107 prints the block
+python3 "$scan" "$fixture" --schema-dir "$schemas" --no-fetch > "$out"
+grep -q 'bloklar runtime 0.0.107+ ister' "$out" && ! grep -q '## surum gecisi (0.0.107)' "$out" || {
+  echo "FAIL domain-check check 23 printed below 0.0.107"; exit 1; }
+python3 "$scan" "$fixture" --schema-dir "$schemas" --no-fetch --runtime-version 0.0.107 > "$out"
+grep -q '## surum gecisi (0.0.107)' "$out" && grep -q 'fn-cities::task' "$out" && grep -q 'incele: 2' "$out" || {
+  echo "FAIL domain-check check 23 block missing with --runtime-version 0.0.107"; exit 1; }
+echo "ok domain-check check 23 (version gate + aday + incele)"
+# check 24: printed on any runtime; says "simdi gecerli" only on 0.0.107+
+grep -q '## davranis degisiklikleri (0.0.107)' "$out" && grep -q "errorBoundary'siz task" "$out" && grep -q 'simdi gecerli' "$out" || {
+  echo "FAIL domain-check check 24 block missing with --runtime-version 0.0.107"; exit 1; }
+python3 "$scan" "$fixture" --schema-dir "$schemas" --no-fetch > "$out"
+grep -q "0.0.107'e geciste" "$out" || { echo "FAIL domain-check check 24 not gated below 0.0.107"; exit 1; }
+echo "ok domain-check check 24 (0.0.107 behaviour changes)"

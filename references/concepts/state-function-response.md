@@ -45,7 +45,7 @@
       "labels": [ { "language": "en-US", "label": "Approve" } ],          // 0.0.99; omitted when none
       "target": { "key": "approved", "stateType": "intermediate", "stateSubType": "none",
                   "labels": [ { "language": "en-US", "label": "Approved" } ] },   // 0.0.99, $self resolved
-      "view": { "href": "…", "hasView": true, "loadData": false },
+      "view": { "href": "…", "hasView": true, "loadData": false },   // the binding's loadData (0.0.107)
       "schema": { "href": "…", "hasSchema": true },
       "annotations": { "ui/intent": "confirm", "ui/priority": "1" } },
     { "name": "leave-process", "kind": "exit", "href": "…" },        // configured key, never the alias
@@ -69,6 +69,14 @@
   "etag": "\"3f9c…\"", "entityEtag": "\"a1b2…\""
 }
 ```
+
+**`transitions[].view.loadData` (0.0.107, #1319)** is the `loadData` declared on the transition's view
+binding (first entry when the binding is rule-based). Up to 0.0.106 it was always `true` outside an active
+subflow — so a form declared `loadData: false` opened pre-filled — and always `false` for a parent-added
+shared transition while a subflow was active. A binding with no `loadData`, and a transition without a view,
+answer as before. A subflow's own entries carry what the subflow declares; deploy the subflow's domain
+before or with its parent's (the parent relays the child's answer). Cache shape version moved to v15, so
+parked long-pollers get the corrected body once.
 
 ### `transitions[].kind`
 

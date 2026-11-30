@@ -29,7 +29,7 @@ hand a concrete design to the `component-author`.
 - Each component lives in its mapped folder with the correct `flow`
   (Workflows→`sys-flows`, Tasks→`sys-tasks`, Views→`sys-views`,
   Functions→`sys-functions`, Extensions→`sys-extensions`, Schemas→`sys-schemas`,
-  Mappings→`sys-mappings`).
+  Mappings→`sys-mappings`, Agents→`sys-agents` — experimental, runtime ≥ 0.0.107 / schema ≥ 0.0.62).
 - Extract shared `.csx` logic into a reusable `sys-mappings` component; wire it into consumers via a
   `scripts` block (`helpers` + `allowedAssemblies`) or reference a whole mapping with `encoding: "REF"`.
 - `domain` must match `vnext.config.json`; filenames match `key`; no properties outside
@@ -73,7 +73,12 @@ before writing the output. Pull the option sets from the schema, not from memory
    entry (`references/concepts/human-task.md`); mark states where the engine must wait for
    a client to render before continuing with `interaction.longPoll { terminate: true, … }`
    (`references/concepts/long-poll-interaction.md`); for `stateType: 4` decide whether the
-   parent needs `subFlow.overrides` (`references/concepts/subflow-overrides.md`).
+   parent needs `subFlow.overrides` (`references/concepts/subflow-overrides.md`). Where a model
+   must judge unstructured input and pick the next step (and no rule can), design an **AiAgent**
+   state (`stateType: 6`, runtime ≥ 0.0.107 / schema ≥ 0.0.62, experimental): the `sys-agents`
+   component (provider profile, tools, output schema), the decision mode (`model` needs ≥ 2
+   rule-less automatic candidates with a `description`), a required `fallback` and, on loops,
+   `policy.maxEntries` + `onExhausted` (`references/concepts/ai-agent-state.md`).
 3. **Transitions.** For each state, map how it's left: target state and `triggerType`
    (from the schema enum — manual `0`, auto/rule `1`, timer `2`, event `3`). Auto
    transitions must cover every branch: mutually-exclusive `rule`s, or overlapping rules
@@ -132,8 +137,10 @@ before writing the output. Pull the option sets from the schema, not from memory
    transitions need Views, which Schemas are needed (master + per-transition payloads),
    and whether instance-read enrichment needs an Extension. Use
    `references/concepts/function-vs-extension-vs-task.md` to pick the right component.
-7. **`.csx` mappings.** Identify the input/output mappings, auto-transition rules, and
-   timer schedules needed under the workflow's `src/`, with their interfaces
+7. **Mappings.** Identify the input/output mappings, auto-transition rules, and timer schedules,
+   and the form of each by the version gate (`references/concepts/declarative-task-mappings.md` § Version gate): on
+   `runtimeVersion` >= 0.0.107 declarative blocks / Dynamic Expresso expressions, a `.csx` under
+   the workflow's `src/` only for the stay-`.csx` cases; below 0.0.107 `.csx` with their interfaces
    (`IMapping` / `IConditionMapping` / `ITimerMapping` — see
    `references/concepts/csx-contracts.md`).
 8. **Forms and the client.** For every input step, answer *"can a later step send the person back
@@ -152,7 +159,7 @@ Produce a design (markdown, no JSON authoring) that the `component-author` can i
 1. The full path list of component files to add/change and each one's responsibility.
 2. For workflows: the states, the `startTransition`, the transition map (with
    `triggerType` per transition; auto transitions covering every branch —
-   exclusive rules or `priority` + a `triggerKind: 10` default), and the `.csx` mappings/rules/timers needed under `src/`, plus a `.http`
+   exclusive rules or `priority` + a `triggerKind: 10` default), and the mappings/rules/timers with their form (blocks on 0.0.107+, `.csx` under `src/` below that or where blocks cannot), plus a `.http`
    test file.
 3. For tasks/functions/extensions: chosen `type`/`scope` and how they're referenced
    (nested `{ key, domain, flow, version }` shape).

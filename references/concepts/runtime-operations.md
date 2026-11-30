@@ -402,6 +402,30 @@ the sync response instead of a follow-up GET once the workspace runs ≥ 0.0.104
   non-empty value fails host startup. Terminal-state lock release now runs right after the commit
   instead of waiting for the cleanup event (`resource-lock.md` §3–4).
 - **`modifiedAt` moves with every transition** (0.0.104, #1183) — `instance-query.md` §5.
+- **Dapr-triggered endpoints accept only the domain's own sidecar** (0.0.107, #1320, security fix):
+  `POST …/instances/events`, `POST …/instances/schedule` and Dapr Scheduler's `/job/{jobName}` check the
+  sidecar's app token (`Dapr:LocalDelivery:Mode`, `LogOnly` by default, `Enforce` once `APP_API_TOKEN` is set on
+  the sidecar). A test or tool that POSTs to these routes directly works under `LogOnly` and is refused under
+  `Enforce` — publish through Dapr instead.
+- **Sub-endpoint gate** (0.0.107, #1317, experimental, `Workflow:SubEndpointGate:Mode`): the runtime-internal
+  `POST …/sub/instances/start` and `POST …/instances/{id}/complete` can require a signed runtime token or a
+  configured role grant. The `x-vnext-runtime-token` header is stripped at ingress on every route. Known issue
+  `sub-endpoint-gate-cross-domain-completion-not-retried`: a cross-domain completion the parent's gate refuses
+  is not retried, so the parent stays parked.
+- **Per-host database connection roles** (0.0.107, #1358): Inbox, Outbox and DbMigrator can use
+  `ConnectionStrings:Inbox` / `Outbox` / `Migrator`, falling back to `Default` (a dedicated Inbox user needs DML
+  on every flow schema).
+- **Component versions view** (0.0.107, #1316): `GET {domain}/components/{type}/{key}/versions` lists the published
+  versions (newest first, `publishedAt`, `latestRow`), `totalVersions`, the flow default-version pointer and what
+  `latest` resolves to — no body, no database access. The component lists no longer load every stored body.
+  First stop when "a new instance started on an old version" (§2.1).
+- **Instance list `id` filter** (0.0.107, #1314): matched as a uuid; a filter the runtime cannot compile (a
+  non-Guid id, a range operator on `id`, a bad date) answers **400** on the list and in `GetInstances` tasks
+  instead of 500.
+- **SubFlow hop cost** (0.0.107, #1359–#1372): fewer queries per SubFlow start and per task, a forced-sync
+  (`executionType: S`) hop into a SubFlow now returns its attributes to a `sync=false` caller, a cross-domain
+  parent shows the child's state when the child rests in a Busy state, and a sync request entering a SubFlow
+  no longer answers 409 for committed work. Nothing to change in a domain.
 
 ## 6. Local runtime checklist before testing a domain
 

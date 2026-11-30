@@ -1,5 +1,5 @@
 ---
-description: Scaffold a new vNext domain component (workflow/task/view/function/extension/schema/mapping)
+description: Scaffold a new vNext domain component (workflow/task/view/function/extension/schema/mapping/agent)
 argument-hint: "<type> <key> [short description]"
 ---
 
@@ -9,11 +9,13 @@ Scaffold a new vNext component. Use the **authoring-vnext-components** skill for
 component structure, field rules, and validation workflow.
 
 Parse `$ARGUMENTS` as: `<type> <key> [description]`, where `<type>` is one of
-`schema | workflow | task | view | function | extension | mapping`.
+`schema | workflow | task | view | function | extension | mapping | agent`.
+`agent` (a `sys-agents` component, experimental — runtime ≥ 0.0.107 / schema ≥ 0.0.62) is authored with
+the `component-agent` skill; on an older workspace say it is unavailable instead of scaffolding it.
 
 **Gathering missing inputs — ask before generating anything, prefer popups:**
-- If `<type>` is missing or not one of the six, ask via `AskUserQuestion` with the six
-  types as options.
+- If `<type>` is missing or not one of the types above, ask via `AskUserQuestion` (at most four
+  options per question: offer the most likely types and let "Other" cover the rest).
 - If `<key>` is missing, ask for it as **free text in plain prose** and wait — do NOT
   invent suggested flow/component names. (`AskUserQuestion` can't help here: it requires
   ≥2 predefined options and a free-text-only question fails with `too_small`; the user

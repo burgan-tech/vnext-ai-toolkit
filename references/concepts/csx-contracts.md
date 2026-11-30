@@ -78,7 +78,7 @@ The real, complete surface (from `BBT.Workflow.Domain/Scripting/Models.cs`). The
 | Property | Type | What it holds |
 |----------|------|---------------|
 | `Body` | `dynamic?` | Request payload and/or merged task results (camelCased). After a task runs, the task's `StandardTaskResponse` is **merged into** `Body`. |
-| `Headers` | `dynamic?` | HTTP headers, **keys lowercased** (`context.Headers.authorization`). Guard with `HasProperty`. |
+| `Headers` | `dynamic?` | HTTP headers, **keys lowercased** (`context.Headers.authorization`). Guard with `HasProperty`. Names on the environment's `Workflow:HeaderExposure:Deny` list (0.0.107) are absent — a pass-through of such a header gets nothing. |
 | `RouteValues` | `dynamic?` | URL path segments + routing values. |
 | `QueryParameters` | `dynamic?` | URL query string parameters (GET-mode function calls arrive here). |
 | `EventPayload` | `dynamic?` | Raw inbound pub/sub / binding payload. Non-null only inside `IEventMapping`. |
@@ -470,6 +470,9 @@ public class MySubFlowMapping : ScriptBase, ISubFlowMapping
     public Task<ScriptResponse> InputHandler(ScriptContext context)
     {
         // ScriptResponse.Data = initial data for the child instance
+        // ScriptResponse.Headers (optional) = Dictionary<string, string?> or ExpandoObject — any other
+        // shape fails the start (0.0.107). The caller's credential reaches the child unless a key is
+        // set: ["sub"] = "" withholds it; never copy sub/act_sub from context.Headers by hand.
         return Task.FromResult(new ScriptResponse { /* … */ });
     }
 
@@ -675,6 +678,11 @@ if (task is HttpTask httpTask)
 }
 ```
 
+`HttpTask` multipart body (0.0.107, #1355): `AddMultipartFile(name, byte[] content, fileName?, contentType?)`,
+`AddMultipartField(name, value)`, `ClearMultipart()`. With one part present `SetBody` / `SetRawBody` and the content
+type are ignored. Use it for upload APIs — never a base64 string in the body (`task-types.md` § "6 Http — file
+uploads").
+
 Common concrete types: `HttpTask`, `ScriptTask`, `NotificationTask`, `SoapTask`, `DaprServiceTask`, `DaprPubSubTask`, `GetInstancesTask`, `GetInstanceTask`, `StateStoreTask`, `CacheAsideTask` (`SetCacheKey`; a `key` script overrides it — see `ICacheKeyMapping`), `DaprConversationTask`, `FanOutTask` (its per-item binding is `IFanOutMapping`, not `IMapping`), `PythonTask` (`SetInput(object)` replaces the authored `config.input`; the `OutputHandler` reads the handler output from `context.Body.data` — 0.0.103, `task-types.md` §3). Catalog: `task-types.md`.
 
 ### Outbound headers the runtime fills for you (0.0.99+)
@@ -683,10 +691,12 @@ When an `InputHandler` sets headers (`SetHeaders`) on an outbound task, know whi
 
 | Header | Filled with | Applies to |
 |--------|-------------|------------|
-| `sub`, `act_sub`, `position`, `client_id`, `role` | The calling request's own credential headers (`sub`/`act_sub` fall back to trace baggage). `role` only as the caller **sent** it — a role resolved by morph-idm is never forwarded. | HTTP, SOAP, DaprService, DaprHttpEndpoint, GetInstance/GetInstances/GetInstanceData, StartTrigger, SubProcess, DirectTrigger — same-domain and cross-domain |
+| `sub`, `act_sub`, `position`, `client_id`, `role` | The calling request's own credential headers. `role` only as the caller **sent** it — a role resolved by morph-idm is never forwarded. | HTTP, SOAP, DaprService, DaprHttpEndpoint — filled when absent **or empty** |
+| `sub`, `act_sub`, `position`, `client_id`, `role` (0.0.107, #1310) | The hop's request headers only (no trace baggage) — filled **only when the key is absent**; a blank value withholds the credential | SubFlow start (`ISubFlowMapping.InputHandler` → `Headers`), GetInstance/GetInstances/GetInstanceData, StartTrigger, SubProcess, DirectTrigger — same-domain and cross-domain |
 | `X-Request-Id` | vNext's own request id (the originating request's `X-Request-Id`). | Every HTTP-shaped task type, StartTrigger and SubProcess |
 
-- **The task runs as its caller by default.** To call as a service identity (e.g. a role on an `x-roles` / `x-encryption` allow list), set that header to a non-empty value in the mapping. An **empty** value no longer suppresses the header — it is filled from the request.
+- **The task runs as its caller by default.** To call as a service identity (e.g. a role on an `x-roles` / `x-encryption` allow list), set that header to a non-empty value in the mapping. On HTTP / SOAP / Dapr tasks an **empty** value does not suppress the header — it is filled from the request.
+- **Instance calls (0.0.107):** never forward `sub` / `act_sub` by hand — leave the key out and the caller's value is used. To keep the caller's identity from the target, write the key blank (`["sub"] = ""`). Up to 0.0.106 the blank was refilled from the caller. Full rule: `roles-and-authorization.md` § Credential headers.
 - **Need a fresh UUID per call** (e.g. OHVPS/BKM APIs)? Set it yourself: `["X-Request-Id"] = Guid.NewGuid().ToString()`. On **0.0.80–0.0.98** a mapping-set `X-Request-Id` was silently dropped (known issue `task-binding-x-request-id-dropped`).
 - `X-Workflow-Instance-Id` and `X-Correlation-Id` are always set by the runtime; a mapping value is overwritten.
 

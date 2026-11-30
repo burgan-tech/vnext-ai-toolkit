@@ -25,7 +25,8 @@ console.error(`domain '${cfg.domain}': every call goes to ${origin}${dry ? ' (DR
 
 // Dependency order: what a component refers to is published before it.
 // `mappings` (sys-mappings helpers) go before anything that lists them in `scripts.helpers` (functions, workflows).
-const ORDER = ['schemas', 'mappings', 'tasks', 'functions', 'extensions', 'workflows', 'views'];
+// `agents` (sys-agents, 0.0.107) refer to tasks and are referred to by workflows; skipped when `paths.agents` is unset.
+const ORDER = ['schemas', 'mappings', 'tasks', 'agents', 'functions', 'extensions', 'workflows', 'views'];
 const walk = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
   const p = path.join(dir, e.name);
   if (e.isDirectory()) return e.name.startsWith('.') || e.name === 'src' ? [] : walk(p);

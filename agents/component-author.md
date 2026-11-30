@@ -28,7 +28,11 @@ Rules:
   (nested reference to a `sys-schemas` component) — `npm run validate` enforces this as
   a domain rule even though the JSON schema marks it optional. Author the schema
   component if it doesn't exist, and normally set `startTransition.schema` to the same.
-- For workflows: author C# `.csx` mappings/rules under the workflow's `src/` folder
+- Mapping form follows the version gate (`references/concepts/declarative-task-mappings.md` § Version gate): on
+  `runtimeVersion` >= 0.0.107 write declarative `input` / `output` blocks (`select`, `into`, `set`) on every
+  block-capable site by default and a `.csx` only for what blocks cannot do (secrets, file reads,
+  loops/helpers, FanOut/Notification/Human, `P` SubProcess, event `Selector`); below 0.0.107 write `.csx`.
+- For workflows: where a `.csx` is called for, author C# `.csx` mappings/rules under the workflow's `src/` folder
   (classes PascalCase, inheriting `ScriptBase` and implementing `IMapping`/condition
   interfaces) and a `.http` test file. **Never** manually base64-encode `.csx` into
   `mapping.code` — the vNext VS Code extension does that on save; you author the
@@ -59,6 +63,11 @@ Awareness (runtime 0.0.106 / schema 0.0.61) — follow the reference, don't rest
 - **`resourceLock`:** key = resource kind + business id, `ttlSeconds` > 0, and the conflict policy
   the design chose (`Abort` / `Reject` / Abort + `errorBoundary` reroute for `Execution:200010`);
   never a Retry rule on the lock codes. → `references/concepts/resource-lock.md`
+- **AiAgent state / `sys-agents` / Mcp task (experimental, runtime ≥ 0.0.107, schema ≥ 0.0.62):**
+  `provider` is a profile name, never an endpoint or key; candidates are rule-less automatic
+  transitions with a `description`; `decision.fallback` required; MCP credentials only via
+  `secretRef`; do not write `requiresApproval`, team `mode`/`agents[]`, `prompt.messages`/`context`
+  (schema accepts, runtime does not run them). → `references/concepts/ai-agent-state.md`
 - A runtime defect (not a component error) → draft it with `/vnext-ai-toolkit:report-issue`.
 
 When done, run `npm run validate` and fix reported errors until it passes. Writing

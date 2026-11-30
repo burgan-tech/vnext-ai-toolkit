@@ -1,6 +1,6 @@
 ---
 name: workflow-scaffold
-description: Use when the user wants to create a new vNext Workflow end-to-end. Plans the state/transition graph, scaffolds the workflow JSON + .csx mapping files + .http test file, and chains to view-design / schema-design as needed.
+description: Use when the user wants to create a new vNext Workflow end-to-end. Plans the state/transition graph, scaffolds the workflow JSON + declarative mapping blocks (runtime 0.0.107+; .csx below that or where blocks cannot) + .http test file, and chains to view-design / schema-design as needed.
 ---
 
 # Workflow Scaffold
@@ -40,9 +40,9 @@ Capture:
 - `paths.componentsRoot`
 - `paths.workflows`
 - `domain`
-- `runtimeVersion` (for `.http` test file header)
+- `runtimeVersion` (for the `.http` test file header, and the mapping form: blocks on >= 0.0.107, `.csx` below — `references/concepts/declarative-task-mappings.md` § Version gate)
 
-Target folder: `{componentsRoot}/{paths.workflows}/{workflow-key}/`. Inside it: `{workflow-key}-workflow.json`, `src/` (for `.csx` mappings), and a `.http` test file.
+Target folder: `{componentsRoot}/{paths.workflows}/{workflow-key}/`. Inside it: `{workflow-key}-workflow.json`, `src/` (only for the `.csx` mappings the version gate still calls for), and a `.http` test file.
 
 ### 2. Ask the workflow type
 
@@ -77,7 +77,7 @@ auto/timer transitions). Clients must then branch on the status code.
 Walk through the flow with the user. For each state capture:
 
 - **Key** (kebab-case)
-- **stateType** (Initial / Intermediate / Final / SubFlow / Wizard — values from the fetched schema). An Initial state is **optional, at most one** (0.0.99): without one the instance starts in the implicit `$start` and enters `startTransition.target`. Never use `$start` as a key.
+- **stateType** (Initial / Intermediate / Final / SubFlow / Wizard / AiAgent — values from the fetched schema). An Initial state is **optional, at most one** (0.0.99): without one the instance starts in the implicit `$start` and enters `startTransition.target`. Never use `$start` as a key.
 - **Is it final?** (`isFinal: true` ends the instance)
 - **Has a view?** (if yes, note the view key — will resolve in step 6)
 - **`onEntry` tasks?** (anything that must run when entering the state)
@@ -97,6 +97,19 @@ Walk through the flow with the user. For each state capture:
   transitions whose rules read the pushed data, a timer transition as the fallback, and a workflow
   `updateData` the client calls (`long-poll-interaction.md` §3b). Client transitions in that state get
   409 by design.
+- **Does a model have to judge unstructured input here (classify a message, extract fields, draft a
+  reply) and pick the next step?** (runtime ≥ 0.0.107 and schema ≥ 0.0.62, experimental) → **AiAgent
+  state** (`stateType: 6`, `subType` 0 or 5, no `subFlow`) with an `agent` block: the `sys-agents`
+  reference (author it with the `component-agent` skill), a `prompt`, an `output.path`, and a
+  `decision`. Its next steps are **rule-less automatic transitions** (`triggerType: 1`) — write a
+  `description` ("when" text the model reads) on every candidate; `decision.mode: model` needs at least
+  two of them. `decision.fallback` is **required** and names one more rule-less automatic transition
+  (failure, timeout, budget or a non-candidate answer go there); add `policy.maxEntries` +
+  `decision.onExhausted` when the flow can loop back into the state. A `triggerKind: 10` default on
+  the state may only be the fallback. Do not scaffold `requiresApproval`, `onApprovalRequest`, team
+  `mode`/`agents[]`, `prompt.messages`/`context` — schema 0.0.62 accepts them, the runtime does not run
+  them. Ask first whether a rule can decide instead (no agent then). Contract:
+  `references/concepts/ai-agent-state.md`.
 - **SubFlow state (`stateType: 4`)?** Ask whether the parent must adjust the child's
   `timeout`, transition `roles`/`views`, or state `queryRoles`/`interaction.longPoll`/`views` →
   `subFlow.overrides` (`references/concepts/subflow-overrides.md`; the old `viewOverrides` /
@@ -137,9 +150,10 @@ For each transition capture:
   scaffolds `context.Caller.IsAvailable && await context.Caller.HasRoleAsync("x")` — the `IsAvailable` guard is
   mandatory because a fired timer or a SubFlow resume has no caller (a read throws). Timers see the caller who
   **entered** the state (computed at arming). A provider outage fails the step with `Authorization:110006`
-  instead of taking the default. Never put roles into task mappings — `context.Caller` is unavailable there
-  (`references/concepts/csx-contracts.md` § Caller roles).
-- **`onExecutionTasks`**: which tasks run during the transition, and which `.csx` mapping shapes each task's input/output. Entries at the same `order` run in parallel and merge by slot `variableKey ?? camelCase(task.key)`; if the **same task** is bound twice at one order (e.g. two SubProcess starts), give at least one a `"variableKey"` (0.0.99; publish rejects a slot collision — same rule for `onEntries` / `onExits`). "Do X for each item in a list" → a **FanOut task** (type 21), not an auto loop — `references/concepts/fan-out.md`.
+  instead of taking the default. Never put roles into `.csx` task mappings — `context.Caller` is unavailable there
+  (`references/concepts/csx-contracts.md` § Caller roles); a declarative task binding has its own `user` variable
+  (`user.available ? user.hasRole("x") : false` — unguarded role reads fail on System hops, `references/concepts/declarative-task-mappings.md`).
+- **`onExecutionTasks`**: which tasks run during the transition, and how each task's input/output is shaped (declarative `input`/`output` blocks, or a `.csx` mapping — step 7). Entries at the same `order` run in parallel and merge by slot `variableKey ?? camelCase(task.key)`; if the **same task** is bound twice at one order (e.g. two SubProcess starts), give at least one a `"variableKey"` (0.0.99; publish rejects a slot collision — same rule for `onEntries` / `onExits`). "Do X for each item in a list" → a **FanOut task** (type 21), not an auto loop — `references/concepts/fan-out.md`.
 - **`executionType`** (optional, `"S"` / `"A"`) if this transition must not depend on the caller's `?sync`.
 - **Payload schema** (manual/event, `cancel`, `exit`, `updateData`, start): one `schema`, or — when the
   same transition takes differently shaped bodies (retail vs corporate, per channel) — a rule-based
@@ -198,9 +212,11 @@ For each schema needed (workflow master schema, transition payloads) that does n
 
 These can be deferred (scaffold the workflow first with placeholder refs, then fill in), but record what's pending.
 
-### 7. Scaffold `.csx` mapping files
+### 7. Shape task bindings — declarative blocks first, then `.csx`
 
-For each `onExecutionTasks` entry that needs input/output mapping:
+For each `onEntries` / `onExits` / `onExecutionTasks` entry, first try declarative `input` / `output` blocks (`select`, `into`, `set` with Dynamic Expresso expressions) — `references/concepts/declarative-task-mappings.md` has the shape, variables (`data`, `input`, camelCase `instance`, `now`, `user`, `task`, `config`, `result`), config-field input targets (`$.url`, `$.body.x`, `$.headers.x`), the `API_BASEURL` URL as one expression, and the cases that still need a `.csx` (secrets, loops/helpers, FanOut/Notification/Human). Transitions take an `output` block and `type: S` SubFlow states `input` / `output` blocks in place of `mapping` (same file, § Blocks on transitions and SubFlow states); JSON values take no method calls without a conversion. Which form is the default is the version gate in `references/concepts/declarative-task-mappings.md` § Version gate: blocks on `runtimeVersion` >= 0.0.107, `.csx` below.
+
+Fallback — for each entry that still needs a `.csx` (runtime < 0.0.107, or a case in the stay-`.csx` table):
 
 - Create `src/{PascalCaseClassName}.csx` with a skeleton class.
 - The workflow JSON's `mapping.location` points to `./src/{file}.csx`; the VS Code extension auto-encodes the file into `mapping.code` (base64) on save. **Do not manually base64-encode.**

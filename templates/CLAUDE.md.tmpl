@@ -30,7 +30,7 @@ The toolkit copies its runtime knowledge into `.claude/references/`. This file o
 | [`mocklab-seed-format.md`](./.claude/references/mocklab-seed-format.md) | add or change a MockLab mock |
 | [`workflow-types.md`](./.claude/references/workflow-types.md) | design states, state types/subTypes, SubFlow vs SubProcess, aliases, built-in functions |
 | [`transition-pipeline.md`](./.claude/references/transition-pipeline.md) | reason about Busy/409, `updateData`, `$self`, step order (Auto 80 before Schedule 90), `annotations`, extensions-on-read |
-| [`task-types.md`](./.claude/references/task-types.md) | pick a task `type` (1–23), know where it runs and its pitfalls |
+| [`task-types.md`](./.claude/references/task-types.md) / [`ai-agent-state.md`](./.claude/references/ai-agent-state.md) | pick a task `type` (1–24), know where it runs and its pitfalls / an AI agent decides a step (`stateType: 6`, `sys-agents`, Mcp task `"24"`; runtime 0.0.107, experimental) |
 | [`fan-out.md`](./.claude/references/fan-out.md) | run one task per item of a data-driven collection (type 21) |
 | [`state-function-response.md`](./.claude/references/state-function-response.md) | consume or test `functions/state` (transitions kinds, scheduled entries, incident, timeout, ETag/304, `metadata.effectiveStatus`) |
 | [`long-poll-interaction.md`](./.claude/references/long-poll-interaction.md) | a client must render before the engine continues (`interaction.longPoll`, ack) |
@@ -174,6 +174,8 @@ Do not produce JSON before gathering: the schema's **role** (`attributes.type`: 
 
 ### C# mapping files (`.csx`)
 
+On `runtimeVersion` >= 0.0.107 a mapping is a declarative `select` / `into` / `set` block by default wherever the site takes one; a `.csx` is the fallback for what blocks cannot do, and the only form below 0.0.107 ([`declarative-task-mappings.md`](./.claude/references/declarative-task-mappings.md) § Version gate). `migrate-to-blocks` proposes block versions of existing `.csx` mappings.
+
 Workflows reference `.csx` files in `src/` next to the workflow JSON; the vNext VS Code extension base64-encodes them into `mapping.code` on save — **never encode by hand**. Class names PascalCase, file names kebab-case. Golden rules ([`csx-contracts.md`](./.claude/references/csx-contracts.md)):
 
 1. **No direct dynamic member access** — `ScriptBase` + `HasProperty` / `GetPropertyValue<T>` / `GetList`.
@@ -241,7 +243,7 @@ MockLab is the canonical mock API (Mockoon is gone). One collection file per dom
 
 ## Skills
 
-When a user wants to build a component end-to-end, prefer the matching toolkit skill over freestyling: `workflow-scaffold`, `view-design`, `schema-design`, `component-task`, `component-function`, `component-extension`, `component-mapping`, `integration-test`, `e2e-local`, `validate-and-fix`, `security-audit`, `domain-check`, `report-runtime-issue`; `/vnext-design-process` for a whole workflow.
+When a user wants to build a component end-to-end, prefer the matching toolkit skill over freestyling: `workflow-scaffold`, `view-design`, `schema-design`, `component-task`, `component-function`, `component-extension`, `component-mapping`, `integration-test`, `e2e-local`, `validate-and-fix`, `security-audit`, `domain-check`, `migrate-to-blocks`, `report-runtime-issue`; `/vnext-design-process` for a whole workflow.
 
 ## Critical Rules
 

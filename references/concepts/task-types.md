@@ -1,4 +1,4 @@
-# Task Types — The Full `type` Catalog (1–23)
+# Task Types — The Full `type` Catalog (1–24)
 
 > **Caveat.** `attributes.type` is a **numeric string** (`"6"`, not `6`). The runtime enum (`TaskType`) is the source of truth for membership; the vnext-schema package lags it (see §4). Runtime baseline for this file: **v0.0.103** (schema 0.0.59).
 
@@ -31,6 +31,7 @@
 | 21 | FanOut | — | **always Orchestration** | stable (meta since 0.0.80, shipped 0.0.85, #905) | N parallel copies of an inner task — see `fan-out.md` |
 | 22 | ExternalHttp | — | Orchestration, outside the dispatcher | **deprecated 0.0.94** | Use **6**. Schema ≥ 0.0.55 accepts it again; runtime still runs it |
 | 23 | Python | — | **Orchestration → Dapr invoke** of the domain's own Python runtime (no Execution hop, outside the router) | **experimental** (meta since 0.0.80; handler contract **0.0.103**, #1157 — breaking) | Calls a named `handler` in the domain's runtime image. Without a runtime (`Workflow:PythonRuntime:AppId` empty) it fails with 503. Schema ≥ 0.0.59 validates it (§3, §4) |
+| 24 | Mcp | — | **Orchestration in-process** (no Execution hop, outside the router) | **experimental** (runtime 0.0.107, schema 0.0.62, #1197) | Calls one operation of a remote MCP server over streamable HTTP; also the binding of an AI agent's `kind: 3` tool. Host must be in `Mcp:AllowedHosts`; credentials only via `secretRef` (§3, `ai-agent-state.md` §6) |
 
 "—" in the wire column = the type never leaves the orchestrator (no invoker registration).
 
@@ -189,6 +190,31 @@ def risk_score(input, context: HandlerContext):          # context is optional
 
 `HandlerContext`: `domain`, `workflow`, `workflow_version`, `instance_id`, `task_key`, `correlation_id`, `timeout_ms`. Every module of the `handlers` package is imported at start; `GET v1/manifest` lists the registered handler names, `GET v1/health` is the probe. Scaffold: `templates/python-runtime/` (Dockerfile, requirements, handlers) and `templates/etc/runtime/docker-compose.python.override.yml.tmpl` for a local runtime; shared environments enable the Helm chart's `pythonRuntime` block (it sets `Workflow:PythonRuntime:AppId` to `vnext-<domain>-python-runtime-app`). Building and pushing the image is the domain's pipeline, not the toolkit's.
 
+### 24 Mcp — remote MCP server (experimental, runtime 0.0.107 / schema 0.0.62, #1197)
+
+```jsonc
+"config": {
+  "transport": "http",                                   // only value
+  "endpoint": "https://crm-mcp.internal/mcp",            // required; host must be in Mcp:AllowedHosts
+  "auth": { "header": "Authorization", "scheme": "Bearer", "secretRef": "vault/workflow-secret/CRM_MCP_TOKEN" },
+  "headers": { "X-Tenant": { "secretRef": "CRM_TENANT" } },   // every value is a secretRef
+  "operation": "callTool",          // callTool | listTools | readResource | listResources | getPrompt | listPrompts
+  "tool": "search_customer",        // callTool; readResource → "uri"; getPrompt → "prompt"
+  "arguments": { "q": "x" },        // static; an input mapping replaces them (McpTask.SetArguments)
+  "timeoutSeconds": 20              // 1..120, default 20
+}
+```
+
+- Runs **in-process on the orchestration host**; a host without the agents module answers 503.
+- `Mcp:AllowedHosts` is checked at publish and on every call (403); `*` allows any host, an **empty list
+  denies all**. A plain-text header value is a publish error — credentials only through `secretRef`
+  (`store/bundle/key` = Dapr secret store, anything else = configuration).
+- Result: `callTool` → the tool's `structuredContent`, else `{ "text": … }`; a tool reporting `isError`
+  fails the task with **422**; list operations → arrays. Timeout **408**, transport failure **502**,
+  unresolvable secret **500**, no MCP on the host **503** — give the caller an error boundary.
+- As an agent tool (`kind: 3`) the runtime drives `listTools` / `callTool` itself and exposes only the
+  names in the tool's `allow` list. Full contract: `ai-agent-state.md` §6.
+
 ### 6 Http — `acceptedStatusCodes` follows the call's side effect
 
 A non-2xx that is **not** in `acceptedStatusCodes` fails the task: the instance is Faulted with an incident and
@@ -203,6 +229,36 @@ and can route. Choose by what the call does:
 A timeout has no status code at all (§7) — no `acceptedStatusCodes` entry catches it. Send an idempotency key that
 survives retries (the instance id) on every side-effecting call, and record in the design how a person
 reconciles before retrying.
+
+### 6 Http — file uploads: a `multipart/form-data` body (0.0.107, #1355)
+
+`body` / `rawBody` is a string sent as UTF-8, so a file's bytes cannot travel through it — every byte above
+`0x7F` is re-encoded and the PDF/image arrives broken. **An upload API (`curl -F "file=@scan.pdf"`) is
+reached with multipart parts that the task's `InputHandler` adds — never with a base64 string in `body`.**
+
+```csharp
+var http = (HttpTask)task;
+http.AddMultipartFile("file", Convert.FromBase64String(base64), "scan.pdf", "application/pdf");
+http.AddMultipartField("source", "factoring");   // optional text fields, in order
+return Task.FromResult(new ScriptResponse());     // never return the bytes: the response is journaled
+```
+
+- `AddMultipartFile(name, byte[] content, fileName?, contentType?)` — bytes sent unchanged; `fileName`
+  defaults to `name`, `contentType` to `application/octet-stream`. `AddMultipartField(name, value)` — a UTF-8
+  text part (null → empty). `ClearMultipart()` drops every part.
+- With at least one part the request is multipart with a runtime-chosen boundary: `body`, `rawBody`,
+  `contentType` and a `Content-Type` header are **ignored**. Use `method: "POST"` (a `GET` sends no body).
+- Parts are **run-time only**: the task JSON cannot declare them (no `config.multipart`, no schema change), so
+  this needs an `IMapping` `.csx` — a declarative block cannot add a part.
+- An `x-storage` file is sent with `GetFileAsync` → `AddMultipartFile(name, f.Content, f.Name, f.MimeType)`
+  (`file-fields.md` § Processing files in scripts).
+- The bytes are not written to the task journal unless the script also returns them in its `ScriptResponse`
+  (known issue `file-in-task-record`). Nothing caps a part's size; in practice the 10 MiB request cap on the
+  incoming body (≈ 7.5 MiB of file as base64) is the ceiling.
+- **Runtime < 0.0.107:** the methods do not exist and the script fails to compile. An environment that routes
+  `http` **Remote** must upgrade Execution before or with Orchestration — an older Execution host sends the
+  request with **no body**.
+- Also works on the deprecated type `22`.
 
 ## 4. The schema-validation ceiling
 

@@ -174,6 +174,10 @@ no caller identity, `queryRoles` or `x-roles`. A script that serves a file to a 
 access decision first (security-reviewer flags `GetFileAsync` without one). Available only where scripts run
 (orchestration). Signature: `csx-contracts.md` (File fields).
 
+**Sending a stored file to an upload API (0.0.107):** read it with `GetFileAsync` and hand the bytes to an HTTP
+task as a multipart part — `((HttpTask)task).AddMultipartFile("file", f.Content, f.Name, f.MimeType)` — in the
+task's `InputHandler`; never put the bytes into `body` as base64 (`task-types.md` § "6 Http — file uploads").
+
 ### Processing and writing files in scripts (0.0.102)
 
 ```csharp

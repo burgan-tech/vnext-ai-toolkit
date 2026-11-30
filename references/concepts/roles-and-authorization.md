@@ -71,11 +71,41 @@ Same values for a direct customer action; for a backoffice operator acting for a
 - **Not credential headers.** `x-roles`, `user_reference`, `x-device-id`, `x-token-id` are **not read**
   by the runtime's authorization. They reach only scripts (`context.Headers`) and `$.context.Headers.*`
   grants. Never document them as "role headers".
-- **Outbound credential forwarding (0.0.99, #1054).** HTTP, SOAP, Dapr service, Dapr HTTP endpoint,
-  Start/DirectTrigger, SubProcess and `GetInstance` / `GetInstances` / `GetInstanceData` tasks send the
-  caller's `sub`, `act_sub`, `position`, `client_id` and `role` for every one the mapping left absent
-  or empty; a non-empty mapping value always wins. Set `role` (or the whole credential) in the mapping
-  to call as a service identity. Nothing else of the caller travels.
+- **Outbound credential forwarding (0.0.99, #1054).** HTTP, SOAP, Dapr service and Dapr HTTP endpoint
+  tasks send the caller's `sub`, `act_sub`, `position`, `client_id` and `role` for every one the mapping
+  left absent **or empty**; a non-empty mapping value always wins. Set `role` (or the whole credential) in
+  the mapping to call as a service identity. Nothing else of the caller travels.
+- **Instance calls: blank means "withhold" (0.0.107, #1310 — breaking).** A SubFlow start and the
+  `SubProcess`, `Start`, `DirectTrigger`, `GetInstance`, `GetInstances` and `GetInstanceData` tasks follow
+  one rule per credential header (`sub`, `act_sub`, `position`, `client_id`, `role`), same-domain and
+  cross-domain alike:
+
+  | The mapping… | The target sees |
+  |---|---|
+  | set the key to a non-blank value | the mapping's value |
+  | set the key to a blank value (`""`, whitespace, `null`) | **nothing** — the caller's value is NOT added |
+  | did not set the key | the caller's value (the hop's request header) |
+
+  - **Drop hand-written forwards.** A mapping that copies `sub` / `act_sub` from `context.Headers` into a
+    SubFlow input or an instance task's headers is redundant: an absent key is filled from the caller.
+  - **To keep the caller's identity away from the target, write `["sub"] = ""`** — omitting the key means
+    "use the caller". Before 0.0.107 a blank was refilled from the caller (instance tasks) and a same-domain
+    SubFlow child saw only the mapping's headers.
+  - **Same-domain SubFlow children now carry the caller's credential** (they did not before 0.0.107). A child
+    state with `interaction.longPoll.roles` therefore pauses for the caller's roles unless the parent blanks
+    `role` (under morph-idm also the identity headers).
+  - **A same-domain call runs as its resolved credential**, not as the pipeline caller: the child row is
+    stamped `CreatedBy` = `act_sub`, `CreatedByBehalfOf` = `sub`, so `$InstanceStarter` /
+    `$InstanceBehalfOfStarter` and starter-keyed row-security on the child follow the mapping.
+  - **Caller source is the hop's request headers only** — trace baggage no longer fills `sub` / `act_sub`. A
+    hop with no caller (timer, automatic transition) adds no credential; set it in the mapping if the call
+    needs one.
+  - **SubFlow `Headers` shape.** `Dictionary<string, string?>`, `ExpandoObject` / `Dictionary<string, object>`
+    or a JSON object; anything else (anonymous object, script class, tuple, list) **fails the SubFlow start**
+    with `Instance:100023` (before 0.0.107 it was silently ignored). In a trigger task's headers a number or
+    boolean is sent as text and an object/array counts as blank — write header values as strings.
+  - A cross-domain SubFlow start still also forwards `userId`, `given_name`, `family_name`, `act_uid` and
+    `consent_id` from the ambient user; a same-domain one does not (kept on purpose).
 - **After a SubFlow (0.0.102, #1141).** The parent's resumed hop runs with the headers of the request
   that settled the child (`Workflow:SubFlow:CarriedHeaders:ApplyToResume`, default `true`) — so the
   parent's onEntry tasks forward the **settling caller's** `sub` / `act_sub` / `role`, not the original
@@ -527,7 +557,7 @@ execution. Send `sub` **and** `act_sub` on every request.
 - Runtime docs: `docs/domain/role-grant-authorization.md` (surface table row "behind the in-process enforcement switch" is stale), `docs/domain/authorize-function.md`, `docs/domain/field-masking.md`, `docs/runtime/correlation-and-tracing.md`, `docs/runtime/file-storage.md`
 - Aether: `BBT.Aether.Core/.../Users/AetherClaimTypes.cs`, `HeaderCurrentUserResolver`
 - vnext-docs: `blog/2026-10-05-v0-0-99.md`, `blog-breaking-changes/2026-10-05-v0-0-99.md`, `blog/2026-10-15-v0-0-100.md`, `docs/concepts/authorization.md`
-- PRs: #1299 (0.0.105, `context.Caller`); #859, #860, #870, #927, #1016, #1027, #1032, #1034, #1054 (credential forwarding, `SystemRead` removed), #1071 (combinators, leaf-only `queryRoles`), #1184 (0.0.104, leaf-missing `queryRoles` fallback, `reason`), #1196 (0.0.105, `$Everyone`), #1211 (0.0.105, `authorize?type=instance`)
+- PRs: #1299 (0.0.105, `context.Caller`); #859, #860, #870, #927, #1016, #1027, #1032, #1034, #1054 (credential forwarding, `SystemRead` removed), #1071 (combinators, leaf-only `queryRoles`), #1184 (0.0.104, leaf-missing `queryRoles` fallback, `reason`), #1196 (0.0.105, `$Everyone`), #1211 (0.0.105, `authorize?type=instance`), #1310 (0.0.107, instance-call credential rule), #1317 (0.0.107, sub-endpoint gate)
 - Runtime `vnext` @ `40aad58a` (master): `docs/domain/{authorize-function,role-grant-authorization}.md`; vnext-meta fragments `everyone-predefined-role`, `start-transition-authorize`; vnext-schema #167 (`$Everyone` in the role vocabularies, 0.0.60)
 - vnext-meta: migration `query-roles-decided-at-subflow-leaf`; known issues `role-grant-combinators-rollback-floor`, `list-filter-probes-guarded-fields`
 - Fixtures `vnext-example`: `core/Workflows/authorization-chain-lab/`, `core/Workflows/role-matrix-lab/`, `core/Workflows/human-task-chain/ht-idm-approval.json`, `etc/docker/config/seed/morph-idm-roles-collection.json`, `tests/Core.IntegrationTests/Tests/{AuthorizationChainLab,HumanTaskChain}/`

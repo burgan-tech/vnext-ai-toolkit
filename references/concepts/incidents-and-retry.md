@@ -78,6 +78,26 @@ state it never left and writes one incident with `errorLayer: Pipeline`, `task: 
 On `rollback`/`notify` a brief `hasActiveIncident: true` window is visible while the instance is
 `Busy`, until `FinalizeTransitionStep` closes the row. Accepted side effect.
 
+**A task failure with no boundary faults the transition (0.0.107, #1312).** A task in
+`onExecutionTasks`, `onEntries` or `onExits` that answers with a business failure (a non-success
+response) while **no** `errorBoundary` exists on the task, its state or the workflow now stops the
+hook, writes an incident (`boundaryAction: null`) and faults the instance. Up to 0.0.106 the failure
+was logged as "Flow will continue with auto-transitions": the transition completed as if the task had
+succeeded, the tasks after it in the same hook were **silently skipped**, and no incident was written.
+Automatic transitions no longer decide whether a failure is handled.
+
+- **Tolerated failure** → declare an `errorBoundary` (task, state or workflow) with `Ignore` / `Log`
+  for the expected codes. **Expected failure that changes the path** → an error-boundary rule that names
+  a `transition`, not an automatic transition that reads the failed task's output.
+- **`Ignore` / `Log` no longer stop the hook (0.0.107):** the tasks after the failed one run and the hook
+  completes. A function or extension whose only failures were handled by `Ignore` / `Log` now succeeds
+  instead of failing with `TaskExecutionFailed`. A hook that relied on `Ignore` stopping the later tasks
+  must use `Abort` or a condition on those tasks.
+- Upgrade check: list every task that can fail with no boundary on its path (domain-check §1 counts
+  workflows with none) — on 0.0.107 each one is a new Faulted instance where 0.0.106 moved on.
+- Script incidents keep the exception's **stack trace** (inner exceptions, script line numbers) since
+  0.0.107 (#1326) — in the incident row and the log; no API serves it, ask the platform team for it.
+
 ## 4. Retry rules
 
 | Rule | Detail |
@@ -89,7 +109,20 @@ On `rollback`/`notify` a brief `hasActiveIncident: true` window is visible while
 | Active subflow | Retry on the parent probes the child; a `Faulted` child is retried through the gateway (cross-domain OK). A **missing** child is restarted. |
 | Failed subflow start (#1026, 0.0.95) | `StartSubflowJob` failure no longer strands the parent in `Busy`: parent → `Faulted` + incident; `POST …/retry` **re-runs the subflow start**. Same release: a pre-reserved transition job failing with a non-lock error faults the instance (`JOB_EXECUTION_FAILED`). |
 | `?sync=true` | Waits for the retried transition to settle; default async returns as soon as the retry is accepted. `executionType` does not apply to retry. |
+| Failed first step (0.0.107, #1343) | A transition whose **mapping threw**, whose data failed the **master schema** or whose instance key was already taken is now recorded before it fails, so `POST …/retry` **re-runs it** (manual transitions, `updateData`, the reserved `cancel`; the re-run uses the retry's body). Up to 0.0.106 retry answered **400 `Instance:100028`** and only a database edit recovered it. The failed hop's sync answer says `status: "F"` (it said `A`). An instance faulted this way **before** the upgrade still answers `Instance:100028` — close it with the reserved `cancel`. |
+| Reserved `cancel` on a Faulted instance (0.0.107, #1343) | Admitted (was **400 `Instance:100018`**): resolves the incidents, runs inline (200, even with `sync=false`), closes the instance and its Faulted SubFlow children. The state function lists transitions only for an **Active** instance, so a client calls `cancel` by its key. A flow that must be closable after a fault declares a `cancel`. |
+| SubFlow-child fault (known issue `parent-faulted-by-subflow-child-not-retryable`) | A parent faulted by its SubFlow child's own fault has its correlation closed; retrying the parent finds nothing to re-run. Recover the child, or close the parent with `cancel`. |
 | `history: "none"` (0.0.100) | Retry is **not available**: **409 `Instance:100045`**. A one-shot instance that faults (incl. `Instance:100046`, rest at a non-Final state) must be started again. |
+
+**A failed start leaves no instance (0.0.107, #1332).** A start (top-level, `sub/instances/start`, SubFlow or
+SubProcess child) whose **start mapping fails** after the row was written is rolled back: no instance, no data
+version, no creation event; a retry with the same key or id starts cleanly. Up to 0.0.106 a Faulted instance was
+left behind. Staged `x-storage` files of the failed start are dropped with it.
+
+**Client disconnects no longer cancel committed work (0.0.107, #1313).** Start, transition, event, retry, ack and
+SubFlow relay runs keep going when the HTTP caller drops; compensation has its own bounded token. Known issue
+`run-cancelled-by-shutdown-can-strand-busy` (open): a host shutdown or the `TransitionJobTimeoutSeconds` budget
+(default 300 s) can still stop a run midway and leave the instance Busy.
 
 Known issue `pre-reserved-job-failure-can-strand-busy`: a job re-entry failing with a non-lock
 `Result` error can still leave `Busy` with no owner — retry requires `F`, so recover with

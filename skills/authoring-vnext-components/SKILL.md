@@ -31,6 +31,10 @@ map 1:1 to component types via `paths` in [vnext.config.json](vnext.config.json)
 | `Functions/`  | function       | `sys-functions`  | `function-definition.schema.json`  |
 | `Extensions/` | extension      | `sys-extensions` | `extension-definition.schema.json` |
 | `Mappings/`   | mapping        | `sys-mappings`   | `mapping-definition.schema.json`   |
+| `Agents/`     | agent          | `sys-agents`     | `agent-definition.schema.json`     |
+
+`Agents/` (experimental, runtime ≥ 0.0.107 / schema ≥ 0.0.62) needs `paths.agents` and `exports.agents`,
+which the npm template (≤ 0.0.8) does not create yet — add them by hand (`references/concepts/ai-agent-state.md` §1).
 
 **Always read the authoritative schema before writing or editing a component.**
 They are the source of truth and may change with the schema version pinned in
@@ -147,14 +151,20 @@ Confirm the exact shape against the schema each time; this is the gist:
   repeats the call) or Abort + an `errorBoundary` rule for `Execution:200010` with a `transition`
   (0.0.106: reroute to a parking state). Never `Retry` on the lock codes (publish error) —
   `references/concepts/resource-lock.md`.
+  An **AiAgent** state (`stateType: 6`, runtime ≥ 0.0.107 / schema ≥ 0.0.62, experimental) carries an
+  `agent` block (`agent` reference, `prompt`, `output.path`, `decision` with a required `fallback`);
+  its rule-less automatic transitions are the model's candidates (give each a `description`) —
+  `references/concepts/ai-agent-state.md`, `component-agent` skill.
 - **task** — required `type` (string number; schema 0.0.59 validates `"1"`–`"23"`
   (`"22"` ExternalHttp, deprecated; `"23"` Python = a `handler` reference into the domain's Python
   runtime image, runtime ≥ 0.0.103 — never `script`/`executionMode`) — e.g. `"6"`=HTTP, `"7"`=Script, `"15"`=GetInstances, `"18"`=CacheAside,
-  `"21"`=FanOut; full catalog and default execution location in `references/concepts/task-types.md`)
+  `"21"`=FanOut, `"24"`=Mcp (schema 0.0.62, experimental); full catalog and default execution location in `references/concepts/task-types.md`)
   and `config`.
 - **view** — required `type` (integer) and `content`; optional `labels`, `display`.
 - **function** — required `scope` (enum `D`/`F`/`I`) and `task` (object with
-  `order`, `task`, `mapping`); optional `labels`, `roles`. A rule-based `inputSchema` needs a
+  `order`, `task`, and `mapping` — or declarative `input`/`output` blocks instead, the default on runtime
+  0.0.107+ (version gate: `references/concepts/declarative-task-mappings.md` § Version gate); the same holds for every
+  workflow task binding); optional `labels`, `roles`. A rule-based `inputSchema` needs a
   rule-less last entry unless unmatched bodies should get `400 Function:800006` (runtime 0.0.105,
   breaking). Slot, view and schema rules can select by role with `await context.Caller.HasRoleAsync("x")`
   (0.0.105, `references/concepts/csx-contracts.md` § Caller roles) — never by parsing `Headers.role`.
@@ -167,6 +177,10 @@ Confirm the exact shape against the schema each time; this is the gist:
   rejected by the 0.0.56 package. Per-role keywords: `references/concepts/schema-vocabularies.md`;
   sensitive fields (`x-roles` / `x-masking` / `x-encryption`): `references/concepts/field-protection.md`;
   file fields (`x-storage`): `references/concepts/file-fields.md`. Use the `schema-design` skill.
+- **agent** (`sys-agents`, experimental) — required `provider` (a profile name, never an endpoint or
+  key), `instructions`, `output.schema` (`type: object`), `policy`; optional `model`, `tools[]`
+  (kind 1 task / 2 script / 3 mcp), `memory`, `audit`. Use the `component-agent` skill;
+  contract in `references/concepts/ai-agent-state.md`.
 - **mapping** (`sys-mappings`) — a reusable C# class shared via `scripts.helpers` / `REF`. Required
   `name` (the C# class name, e.g. `RsaCryptoHelper`), `code`, `encoding`; optional `location`.
   `encoding` is **`B64` or `NAT` only** — a mapping can't be `REF` (it's the ref target). See
@@ -174,7 +188,9 @@ Confirm the exact shape against the schema each time; this is the gist:
 
 ## C# scripts (`.csx`) — the `scriptCode` shape
 
-Workflows transform data, evaluate conditions, and compute schedules with C# scripts
+On `runtimeVersion` >= 0.0.107 the default is a declarative block or an inline Dynamic Expresso
+expression wherever the site takes one (`references/concepts/declarative-task-mappings.md` § Version gate); a `.csx` is the
+fallback there and the only form below 0.0.107. Workflows transform data, evaluate conditions, and compute schedules with C# scripts
 kept in a `src/` folder next to the workflow JSON. Every script reference (`mapping`,
 `rule`, `timer`) uses the same **`scriptCode`** object:
 

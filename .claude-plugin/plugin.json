@@ -54,11 +54,13 @@
     "./skills/component-function",
     "./skills/component-extension",
     "./skills/component-mapping",
+    "./skills/component-agent",
     "./skills/integration-test",
     "./skills/validate-and-fix",
     "./skills/security-audit",
     "./skills/e2e-local",
     "./skills/domain-check",
+    "./skills/migrate-to-blocks",
     "./skills/report-runtime-issue",
     "./skills/domain-request",
     "./skills/cluster-publish",
@@ -74,6 +76,7 @@
     "references/concepts/function-vs-extension-vs-task.md",
     "references/concepts/mappings-and-scripts.md",
     "references/concepts/mapping-types.md",
+    "references/concepts/declarative-task-mappings.md",
     "references/concepts/csx-contracts.md",
     "references/concepts/schema-vocabularies.md",
     "references/concepts/component-schemas.md",
@@ -103,7 +106,8 @@
     "references/concepts/domain-on-cluster.md",
     "references/concepts/backoffice-navigation.md",
     "references/concepts/client-forms-and-transitions.md",
-    "references/concepts/process-decomposition.md"
+    "references/concepts/process-decomposition.md",
+    "references/concepts/ai-agent-state.md"
   ],
   "vnext": {
     "knownRuntimeVersion": "0.0.106",
@@ -123,7 +127,8 @@
       "schema",
       "function",
       "extension",
-      "mapping"
+      "mapping",
+      "agent"
     ],
     "workspaceReferences": [
       "references/concepts/csx-contracts.md",
@@ -137,6 +142,7 @@
       "references/concepts/function-vs-extension-vs-task.md",
       "references/concepts/schema-vocabularies.md",
       "references/concepts/mapping-types.md",
+      "references/concepts/declarative-task-mappings.md",
       "references/concepts/task-types.md",
       "references/concepts/fan-out.md",
       "references/concepts/state-function-response.md",
@@ -153,6 +159,7 @@
       "references/concepts/resource-lock.md",
       "references/concepts/file-fields.md",
       "references/concepts/integration-test-patterns.md",
+      "references/concepts/ai-agent-state.md",
       "references/runtime-feature-matrix.md"
     ]
   }

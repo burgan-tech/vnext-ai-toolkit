@@ -82,11 +82,12 @@ Goal: lay out the state machine.
    - Reusable nested procedure whose result flows back → **SubFlow** (`stateType: 4` + child of type `S`) — note the child workflow keys; ask whether the parent must override the child's timeout/roles/views/long-poll (`subFlow.overrides`, `references/concepts/subflow-overrides.md`).
    - Independent child that outlives or runs beside the parent → **SubProcess** (child of type `P`) started by a **`SubProcessTask` (type 14)** on a transition or state hook — never as a state-level `subFlow.type: "P"` (rejected at publish since 0.0.95).
    - "Do X for each item in a list" → **FanOut task** (type 21) inside a transition (`references/concepts/fan-out.md`), not a loop of auto transitions.
+   - "A model reads free text / a document and decides the next step" (and no rule can decide it) → **AiAgent state** (`stateType: 6`, runtime ≥ 0.0.107 / schema ≥ 0.0.62, experimental) with a `sys-agents` component — scaffold the component with the `component-agent` skill; candidates are the state's rule-less automatic transitions (each with a `description`), `decision.fallback` is required (`references/concepts/ai-agent-state.md`).
    - Neither → continue.
 
 7. **List the states.** Walk the user through their process step by step. For each state ask:
    - State key (kebab-case)
-   - State kind — render `stateType.enum` from the schema. Annotations: "Initial — the starting point (optional, at most one; without it the instance starts in the implicit `$start` and enters the start target)"; "Wizard — step-by-step form (single transition with the form on it)"; "Intermediate — most states"; "Final — workflow ends here".
+   - State kind — render `stateType.enum` from the schema. Annotations: "Initial — the starting point (optional, at most one; without it the instance starts in the implicit `$start` and enters the start target)"; "Wizard — step-by-step form (single transition with the form on it)"; "Intermediate — most states"; "Final — workflow ends here"; "AiAgent — an AI agent runs on entry and picks one of the state's automatic transitions (experimental, runtime ≥ 0.0.107 / schema ≥ 0.0.62)".
    - Does this state show the user something (a view)? What kind — an input form, or read-only summary?
    - **Does a person act here** (approve / review / complete a manual step)? → human task state: `subType: 6`, `queryRoles` (mandatory, fail-closed), and `humanTask: {title, description, dueBy?, priority?}` written into instance data on entry (`references/concepts/human-task.md`). A human state is **forbidden** in a `history: "none"` flow — if one appears, switch `historyMode` back to full.
    - **Must the engine wait for a specific client to render this state** before it continues (result screen, hand-over to another actor)? → `interaction.longPoll { terminate: true, fallbackTimeoutSeconds, roles|rule }` (`references/concepts/long-poll-interaction.md`).
@@ -140,12 +141,13 @@ For client-callable endpoints (LOV functions, BFF-style aggregation, stateless s
   BFF View** decision (view need → `inputView`/`outputView`; no view need → plain API — proposed to
   the user for confirmation, never assumed).
 
-For `.csx` mappings (auto-transition rules, timer schedules, custom input/output handlers):
-- The relevant component skill scaffolds them using `csx-contracts.md` for interface signatures.
+For mappings (auto-transition rules, timer schedules, custom input/output handlers):
+- The form follows the version gate in `references/concepts/declarative-task-mappings.md` § Version gate: blocks / Dynamic Expresso on `runtimeVersion` >= 0.0.107, `.csx` below that or where blocks cannot.
+- The relevant component skill scaffolds them; a `.csx` uses `csx-contracts.md` for interface signatures.
 
 ### Phase 4 — Workflow Assembly
 
-Once components are designed (or stubbed), delegate to `workflow-scaffold`. Pass the structured state/transition graph from Phase 2 plus references to all components from Phase 3. The skill emits the workflow JSON, the `src/` folder for `.csx` files, and an `.http` test file.
+Once components are designed (or stubbed), delegate to `workflow-scaffold`. Pass the structured state/transition graph from Phase 2 plus references to all components from Phase 3. The skill emits the workflow JSON, the `src/` folder for any `.csx` files, and an `.http` test file.
 
 ### Phase 5 — Test & Validate
 
