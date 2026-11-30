@@ -54,6 +54,7 @@
     "./skills/component-function",
     "./skills/component-extension",
     "./skills/component-mapping",
+    "./skills/component-agent",
     "./skills/integration-test",
     "./skills/validate-and-fix",
     "./skills/security-audit",
@@ -105,7 +106,8 @@
     "references/concepts/domain-on-cluster.md",
     "references/concepts/backoffice-navigation.md",
     "references/concepts/client-forms-and-transitions.md",
-    "references/concepts/process-decomposition.md"
+    "references/concepts/process-decomposition.md",
+    "references/concepts/ai-agent-state.md"
   ],
   "vnext": {
     "knownRuntimeVersion": "0.0.106",
@@ -125,7 +127,8 @@
       "schema",
       "function",
       "extension",
-      "mapping"
+      "mapping",
+      "agent"
     ],
     "workspaceReferences": [
       "references/concepts/csx-contracts.md",
@@ -156,6 +159,7 @@
       "references/concepts/resource-lock.md",
       "references/concepts/file-fields.md",
       "references/concepts/integration-test-patterns.md",
+      "references/concepts/ai-agent-state.md",
       "references/runtime-feature-matrix.md"
     ]
   }

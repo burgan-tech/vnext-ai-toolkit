@@ -30,7 +30,7 @@ The toolkit copies its runtime knowledge into `.claude/references/`. This file o
 | [`mocklab-seed-format.md`](./.claude/references/mocklab-seed-format.md) | add or change a MockLab mock |
 | [`workflow-types.md`](./.claude/references/workflow-types.md) | design states, state types/subTypes, SubFlow vs SubProcess, aliases, built-in functions |
 | [`transition-pipeline.md`](./.claude/references/transition-pipeline.md) | reason about Busy/409, `updateData`, `$self`, step order (Auto 80 before Schedule 90), `annotations`, extensions-on-read |
-| [`task-types.md`](./.claude/references/task-types.md) | pick a task `type` (1–23), know where it runs and its pitfalls |
+| [`task-types.md`](./.claude/references/task-types.md) / [`ai-agent-state.md`](./.claude/references/ai-agent-state.md) | pick a task `type` (1–24), know where it runs and its pitfalls / an AI agent decides a step (`stateType: 6`, `sys-agents`, Mcp task `"24"`; runtime 0.0.107, experimental) |
 | [`fan-out.md`](./.claude/references/fan-out.md) | run one task per item of a data-driven collection (type 21) |
 | [`state-function-response.md`](./.claude/references/state-function-response.md) | consume or test `functions/state` (transitions kinds, scheduled entries, incident, timeout, ETag/304, `metadata.effectiveStatus`) |
 | [`long-poll-interaction.md`](./.claude/references/long-poll-interaction.md) | a client must render before the engine continues (`interaction.longPoll`, ack) |

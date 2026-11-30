@@ -63,6 +63,11 @@ Awareness (runtime 0.0.106 / schema 0.0.61) — follow the reference, don't rest
 - **`resourceLock`:** key = resource kind + business id, `ttlSeconds` > 0, and the conflict policy
   the design chose (`Abort` / `Reject` / Abort + `errorBoundary` reroute for `Execution:200010`);
   never a Retry rule on the lock codes. → `references/concepts/resource-lock.md`
+- **AiAgent state / `sys-agents` / Mcp task (experimental, runtime ≥ 0.0.107, schema ≥ 0.0.62):**
+  `provider` is a profile name, never an endpoint or key; candidates are rule-less automatic
+  transitions with a `description`; `decision.fallback` required; MCP credentials only via
+  `secretRef`; do not write `requiresApproval`, team `mode`/`agents[]`, `prompt.messages`/`context`
+  (schema accepts, runtime does not run them). → `references/concepts/ai-agent-state.md`
 - A runtime defect (not a component error) → draft it with `/vnext-ai-toolkit:report-issue`.
 
 When done, run `npm run validate` and fix reported errors until it passes. Writing

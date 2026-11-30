@@ -968,6 +968,9 @@ def scan(root, cfg_path, schema_dir, no_fetch, runtime_override=None):
     # ---- check 23: .csx mappings a declarative block can replace (0.0.107) ---
     out["blockMigration"] = block_migration(root, croot, paths, wfs, tasks, by_stem, E, is_auto)
 
+    # ---- check 24: behaviour changes of 0.0.107 -----------------------------
+    out["behaviour107"] = behaviour_107(root, croot, wfs, tasks, by_stem, E)
+
     # ---- orphans -----------------------------------------------------------
     all_json = files(croot, "*.json")
     csx_files = files(croot, "*.csx")
@@ -1162,6 +1165,85 @@ def block_migration(root, croot, paths, wfs, tasks, by_stem, E, is_auto):
                                                       for r in x["soft"]).most_common()),
             "stayReasons": dict(collections.Counter(r for x in sites if x["bucket"] == "kalir"
                                                     for r in x["hard"]).most_common())}
+
+
+# Check 24: behaviour changes of runtime 0.0.107 an existing domain meets on upgrade.
+INSTANCE_CALL_TASKS = {"start", "direct", "subprocess", "getinstance", "getinstances", "getinstancedata",
+                       "starttrigger", "directtrigger"}
+CRED = r"(?:sub|act_sub|position|client_id|role)"
+# ["sub"] = <anything reading the request headers> — a hand-written credential forward
+CRED_FORWARD_RE = re.compile(r'\[\s*"(?:sub|act_sub)"\s*\][^;\n]*Headers', re.I)
+# ["sub"] = "" / string.Empty / null — blank credential: refilled up to 0.0.106, withheld since 0.0.107
+CRED_BLANK_RE = re.compile(r'\[\s*"' + CRED + r'"\s*\]\s*=\s*(?:""|string\.Empty|null)\s*[,;}\n)]', re.I)
+ANON_HEADERS_RE = re.compile(r"\bHeaders\s*=\s*new\s*\{")
+B64_BODY_RE = re.compile(r"Convert\.ToBase64String", re.I)
+SET_BODY_RE = re.compile(r"\bSet(?:Raw)?Body\s*\(")
+
+
+def behaviour_107(root, croot, wfs, tasks, by_stem, E):
+    """Sites whose behaviour changes on runtime 0.0.107 (vnext #1310, #1312, #1319, #1355)."""
+    quiet = E.codes("ErrorAction", "ignore", "log")
+    r = {"unboundedTasks": [], "ignoreLogRules": [], "credentialForward": [], "credentialBlank": [],
+         "subflowHeadersShape": [], "loadDataFalseTransitionViews": [], "base64HttpBody": []}
+
+    def has_rules(b):
+        return isinstance(b, dict) and any(isinstance(x, dict) for x in b.get("onError") or [])
+
+    def scripts(m, comp_file):
+        if is_script(m):
+            text, src = script_text(comp_file, m, root, croot)
+            if text:
+                yield text, src
+
+    for w in wfs:
+        a, f, wk = w["_attrs"], w["file"], w["key"]
+        wf_eb = has_rules(a.get("errorBoundary"))
+        state_eb = {s.get("key"): has_rules(s.get("errorBoundary"))
+                    for s in a.get("states") or [] if isinstance(s, dict)}
+        for k, v in walk(a):
+            if k == "errorBoundary" and isinstance(v, dict):
+                for rule in v.get("onError") or []:
+                    if isinstance(rule, dict) and str(rule.get("action")) in quiet:
+                        r["ignoreLogRules"].append(wk)
+        for origin, hook, entries in hooks_of(a):
+            for e in entries if isinstance(entries, list) else []:
+                if not isinstance(e, dict):
+                    continue
+                tk = ref_key(e.get("task"), by_stem)
+                if not (wf_eb or state_eb.get(origin) or has_rules(e.get("errorBoundary"))):
+                    r["unboundedTasks"].append(f"{wk}::{origin}.{hook} [{tk}]")
+                if (tasks.get(tk) or {}).get("norm") in INSTANCE_CALL_TASKS:
+                    for text, src in scripts(e.get("mapping"), f):
+                        if CRED_FORWARD_RE.search(text):
+                            r["credentialForward"].append(f"{wk}::{origin}.{hook} [{tk}] <- {src}")
+                        if CRED_BLANK_RE.search(text):
+                            r["credentialBlank"].append(f"{wk}::{origin}.{hook} [{tk}] <- {src}")
+        for s_ in a.get("states") or []:
+            sf = s_.get("subFlow") if isinstance(s_, dict) else None
+            if isinstance(sf, dict) and str(sf.get("type") or "S") == "S":
+                for text, src in scripts(sf.get("mapping"), f):
+                    where = f"{wk}::{s_.get('key')}.subFlow <- {src}"
+                    if CRED_FORWARD_RE.search(text):
+                        r["credentialForward"].append(where)
+                    if CRED_BLANK_RE.search(text):
+                        r["credentialBlank"].append(where)
+                    if ANON_HEADERS_RE.search(text):
+                        r["subflowHeadersShape"].append(where)
+        for origin, tr in transitions_of(a):
+            v = tr.get("view")
+            entries = v if isinstance(v, list) else (v.get("views") if isinstance(v, dict) and
+                                                      isinstance(v.get("views"), list) else [v])
+            if any(isinstance(x, dict) and x.get("loadData") is False for x in entries or []):
+                r["loadDataFalseTransitionViews"].append(f"{wk}::{origin}->{tr.get('key')}")
+    for f in files(croot, "*.csx"):
+        txt = read_text(f)
+        if "HttpTask" in txt and B64_BODY_RE.search(txt) and SET_BODY_RE.search(txt):
+            r["base64HttpBody"].append(os.path.relpath(f, root))
+    r["ignoreLogRules"] = sorted(set(r["ignoreLogRules"]))
+    r["unboundedTasks"] = list(dict.fromkeys(r["unboundedTasks"]))
+    for k in ("credentialForward", "credentialBlank", "subflowHeadersShape"):
+        r[k] = sorted(set(r[k]))
+    return r
 
 
 def ref_nodes(o, top=False):
@@ -1447,6 +1529,42 @@ def human(o):
             p(f"  incele — yalniz yumusak neden, yazar karar verir (en sik): {top(bm['reviewReasons'])}")
         if bm["stayReasons"]:
             p(f"  .csx kalir — blok yapamaz (en sik): {top(bm['stayReasons'])}")
+        p("")
+    b7, g107 = o["behaviour107"], g.get("ge_0_0_107")
+
+    def when7(flag):
+        return "simdi gecerli" if flag else ("0.0.107'e geciste" if flag is False else "0.0.107+ (surum bilinmiyor)")
+
+    lines7 = []
+    if b7["unboundedTasks"]:
+        lines7.append(f"  !! errorBoundary'siz task ({len(b7['unboundedTasks'])}) — {when7(g107)}: is hatasi (non-success) "
+                      f"transition'i fault eder + incident; oncesinde sessizce devam edip sonraki task'lari atliyordu: "
+                      f"{', '.join(b7['unboundedTasks'][:10])}{' ...' if len(b7['unboundedTasks']) > 10 else ''}")
+    if b7["ignoreLogRules"]:
+        lines7.append(f"  Ignore/Log kurali olan workflow ({len(b7['ignoreLogRules'])}) — {when7(g107)}: hatadan sonraki "
+                      f"task'lar artik calisir (oncesinde hook dururdu): {', '.join(b7['ignoreLogRules'][:10])}")
+    if b7["credentialForward"]:
+        lines7.append(f"  elle kimlik aktarimi (sub/act_sub <- Headers) ({len(b7['credentialForward'])}) — {when7(g107)}: "
+                      f"gereksiz, anahtar yoksa caller'inki gider; kaldirin: {', '.join(b7['credentialForward'][:10])}")
+    if b7["credentialBlank"]:
+        lines7.append(f"  !! bos kimlik basligi (\"\" / null) ({len(b7['credentialBlank'])}) — {when7(g107)}: bos = kimligi "
+                      f"GONDERME; oncesinde caller'dan dolduruluyordu. Caller'inki gitsin isteniyorsa anahtari silin: "
+                      f"{', '.join(b7['credentialBlank'][:10])}")
+    if b7["subflowHeadersShape"]:
+        lines7.append(f"  !! SubFlow mapping Headers = new {{ ... }} (anonim nesne) — {when7(g107)}: SubFlow start "
+                      f"Instance:100023 ile duser; Dictionary<string, string?> / ExpandoObject yazin: "
+                      f"{', '.join(b7['subflowHeadersShape'])}")
+    if b7["loadDataFalseTransitionViews"]:
+        lines7.append(f"  transition view loadData:false ({len(b7['loadDataFalseTransitionViews'])}) — {when7(g107)}: form "
+                      f"BOS acilir (oncesinde kayitla dolu aciliyordu); dolu isteniyorsa loadData:true: "
+                      f"{', '.join(b7['loadDataFalseTransitionViews'][:10])}")
+    if b7["base64HttpBody"]:
+        lines7.append(f"  HTTP task body'sinde base64 ({len(b7['base64HttpBody'])}) — dosya yukleme ise 0.0.107+ "
+                      f"AddMultipartFile kullanin (task-types.md \u00a7 6 Http — file uploads): {', '.join(b7['base64HttpBody'])}")
+    if lines7:
+        p("## davranis degisiklikleri (0.0.107)")
+        for line in lines7:
+            p(line)
         p("")
     p("## en agir viewlar")
     for v in o["heaviestViews"]:

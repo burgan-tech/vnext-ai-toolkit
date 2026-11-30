@@ -193,6 +193,37 @@ Not a finding:
 - Note: an IP/host **blocklist** is weak protection (bypassable via rebinding, encoding,
   redirects) — only a strict allow-list counts as mitigation.
 
+### 4.x AI agents and MCP servers (runtime 0.0.107, experimental — `ai-agent-state.md`)
+
+Hunt patterns:
+
+- An Mcp task (type `"24"`) whose `auth` / `headers` carry anything but a `secretRef` — a plain-text value
+  is a publish error, but a token copied into `arguments`, the task's `.csx` or a declarative block is not
+  caught. Treat it as a hardcoded credential (§1).
+- `Mcp:AllowedHosts` expected to be `*` (any host) or an MCP `endpoint` / agent tool destination built
+  from instance data (SSRF through the agent). An **empty** allow-list denies every call — a functional
+  failure, not a mitigation to rely on; ask operations for the exact hosts.
+- A `kind: 3` tool whose `binding.allow` exposes write or admin tools of the server, or a `kind: 1` tool
+  bound to a side-effecting task (transfer, create, delete). The model chooses the arguments; tool calls
+  carry no `Idempotency-Key` yet and tool approval (`requiresApproval`) is not available on this runtime.
+  Expect read-only tools, and side effects in ordinary transition tasks after the decision.
+- Prompt injection: customer-supplied text templated into `agent.prompt` without delimiting tags, or a
+  design where the agent's decision alone authorises a sensitive step (pay, approve, unblock). The model's
+  `decision` is input, not authorization — a sensitive candidate needs a rule, a human step, or a
+  role-gated transition after it.
+- Protected fields in the prompt: the prompt reads instance data **as stored** — `x-masking` is not applied
+  to what the provider sees. Flag `{{ data.<x-masking / x-encryption / x-roles field> }}` or a prompt
+  mapping that reads them, unless sending them to the provider is approved.
+- The agent's `output.path` not declared in the master schema, or declared without the `x-roles` /
+  `x-masking` its content needs; `audit.transcript: "full"` or `persistToolResults: true` on an agent that
+  sees personal data without `audit.redact`.
+- `AiAgent:DryRun:Roles` granting a broad role — dry-run runs the agent on caller-supplied data.
+
+Not a finding:
+
+- `provider` names (profile names such as `bank-llm`, `local`) — they are not endpoints or keys.
+- The `local` provider in tests and local runs.
+
 ## 5. Weak crypto and data protection
 
 - Search for weak hashing (MD5/SHA-1 for security purposes), homegrown encryption, plaintext

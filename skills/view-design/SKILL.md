@@ -181,6 +181,11 @@ A view binds in one of three places, and each is the same reference object:
 | the form of a move | `states[].transitions[].view` | a popup over the state; its inputs `bind` the transition schema's fields and its action submits `urn:vnext:flow:transition:{domain}:{flow}:{transition}` |
 | what a finished record shows | the final state's `view` | full page |
 
+- **`loadData` on a move form is honoured since 0.0.107 (#1319).** A transition view binding with
+  `loadData: false` opens **empty**; up to 0.0.106 the state function always answered `true` and the form
+  opened pre-filled with the record. Decide per form: an edit/correction form that must show the record
+  declares `loadData: true` explicitly; a fresh-input form declares `false`. With several rule-based view
+  entries give every entry the same `loadData` — the state function reports the first entry's value.
 - **Binding a view is an edit to the FLOW.** The workflow gets a new version and is published again; a
   published version cannot be replaced. A transition schema that gains a field for the form is bumped with it.
 - **A flow with no views still opens**: the client says the stage has no view, lists the record's fields and

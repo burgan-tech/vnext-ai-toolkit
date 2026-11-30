@@ -15,7 +15,8 @@ capability: CacheAside, GetInstances, error-boundary Retry, `P` vs `S` subflows,
 parallelism, function `scope` and instance-address lookups, `history: none`, attribute indexes,
 behaviour changes a runtime upgrade brings to this package (checks 21–22, incl. resource-lock
 rules and floating version references), `.csx` mappings a declarative block can replace on 0.0.107
-(check 23, handed to the `migrate-to-blocks` skill), and the rest of
+(check 23, handed to the `migrate-to-blocks` skill), the 0.0.107 behaviour changes a domain meets on upgrade —
+tasks with no error boundary, instance-call credentials, `loadData: false` move forms, base64 uploads (check 24) — and the rest of
 [CHECKS.md](CHECKS.md).
 
 Product teams run this without a vNext runtime checkout and without write access to the vNext
