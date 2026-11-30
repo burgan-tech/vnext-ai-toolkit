@@ -77,7 +77,7 @@ auto/timer transitions). Clients must then branch on the status code.
 Walk through the flow with the user. For each state capture:
 
 - **Key** (kebab-case)
-- **stateType** (Initial / Intermediate / Final / SubFlow / Wizard — values from the fetched schema). An Initial state is **optional, at most one** (0.0.99): without one the instance starts in the implicit `$start` and enters `startTransition.target`. Never use `$start` as a key.
+- **stateType** (Initial / Intermediate / Final / SubFlow / Wizard / AiAgent — values from the fetched schema). An Initial state is **optional, at most one** (0.0.99): without one the instance starts in the implicit `$start` and enters `startTransition.target`. Never use `$start` as a key.
 - **Is it final?** (`isFinal: true` ends the instance)
 - **Has a view?** (if yes, note the view key — will resolve in step 6)
 - **`onEntry` tasks?** (anything that must run when entering the state)
@@ -97,6 +97,19 @@ Walk through the flow with the user. For each state capture:
   transitions whose rules read the pushed data, a timer transition as the fallback, and a workflow
   `updateData` the client calls (`long-poll-interaction.md` §3b). Client transitions in that state get
   409 by design.
+- **Does a model have to judge unstructured input here (classify a message, extract fields, draft a
+  reply) and pick the next step?** (runtime ≥ 0.0.107 and schema ≥ 0.0.62, experimental) → **AiAgent
+  state** (`stateType: 6`, `subType` 0 or 5, no `subFlow`) with an `agent` block: the `sys-agents`
+  reference (author it with the `component-agent` skill), a `prompt`, an `output.path`, and a
+  `decision`. Its next steps are **rule-less automatic transitions** (`triggerType: 1`) — write a
+  `description` ("when" text the model reads) on every candidate; `decision.mode: model` needs at least
+  two of them. `decision.fallback` is **required** and names one more rule-less automatic transition
+  (failure, timeout, budget or a non-candidate answer go there); add `policy.maxEntries` +
+  `decision.onExhausted` when the flow can loop back into the state. A `triggerKind: 10` default on
+  the state may only be the fallback. Do not scaffold `requiresApproval`, `onApprovalRequest`, team
+  `mode`/`agents[]`, `prompt.messages`/`context` — schema 0.0.62 accepts them, the runtime does not run
+  them. Ask first whether a rule can decide instead (no agent then). Contract:
+  `references/concepts/ai-agent-state.md`.
 - **SubFlow state (`stateType: 4`)?** Ask whether the parent must adjust the child's
   `timeout`, transition `roles`/`views`, or state `queryRoles`/`interaction.longPoll`/`views` →
   `subFlow.overrides` (`references/concepts/subflow-overrides.md`; the old `viewOverrides` /

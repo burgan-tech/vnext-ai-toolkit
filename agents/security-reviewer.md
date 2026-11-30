@@ -61,6 +61,13 @@ Scan areas:
   type 23): `eval`/`exec`/`pickle`/`subprocess` on handler input, secrets in
   `config.input`, handler input written to logs, an unpinned base image or requirements
   without hashes, a final `USER root`.
+- AI agents / MCP (runtime 0.0.107, experimental — checklist §4.x, `references/concepts/ai-agent-state.md`):
+  Mcp task (`"24"`) credentials anywhere but `secretRef` (`auth`, `headers`); an `endpoint` or tool
+  destination built from instance data, or a design that needs `Mcp:AllowedHosts: ["*"]` (an empty list
+  denies all); side-effecting `kind: 1` tools or write tools in a `kind: 3` `allow` list (no
+  `Idempotency-Key`, no approval on this runtime); a sensitive step authorised by the model's decision
+  alone; `x-masking` / `x-encryption` / `x-roles` fields templated into a prompt (masking is not applied to
+  the provider); an unprotected `output.path`; full transcripts on personal data without `audit.redact`.
 - Data handling: sensitive data placed into view content, labels, or logs.
 
 Verify before reporting: confirm each candidate is reachable (component actually

@@ -208,8 +208,20 @@ Read order is fixed: **`x-roles` (prune) → `x-masking` → `x-encryption` (run
 | `GetInstance` / `GetInstances` / `GetInstanceData` tasks (same- and cross-domain) | yes, **as the task's credential** (rows of a flow with `rowSecurity` are filtered too for 15/19, not 13 — `row-security.md`) (0.0.99: `SystemRead` removed). A task with no headers reads as its caller; set `role` (or the whole credential) in the input mapping to read as a service role on the allow list |
 | `functions/file` for an `x-storage` field | `x-roles` of the file path and its ancestors → `404` (`file-fields.md`) |
 | Scripts (`context.Instance.Data`, runtime-filled `context.Body`, `LatestData`) | **no** — they see stored values (tokens, digests) |
-| Transition history, `context.Related`, custom functions, human-task `title`/`description`, outbox events, internal endpoints | **no** — the row as stored |
+| Transition history (`GET …/instances/{id}/transitions` → `transitions[].body`) | **yes since 0.0.107** (#1333): each recorded body passes the caller's plan from the master schema — `x-roles` pruned, `x-masking` masked, `x-encryption` fields masked for non-exempt callers (the recorded body is plaintext). Plan undecidable → `body: null`, row still returned. A field the master schema does not declare is returned as recorded; a SubFlow child's start row is filtered by the **child's** master schema. Up to 0.0.106: unfiltered for every caller |
+| `context.Related`, custom functions, human-task `title`/`description`, outbox events, internal endpoints | **no** — the row as stored |
 | Dynamic role grants, DynamicExpresso rules, function-cache `varyBy` | see the stored token |
+
+**Protect what history shows (0.0.107).** A body field that must not leak through transition history (an
+actor or audit field, a token) is declared in the **master schema** with `x-roles` / `x-masking` — an
+undeclared field is returned as recorded. A SubFlow child that carries parent fields guarded with `x-roles`
+must guard them in the **child's** master schema too.
+
+**Header exposure deny list (0.0.107, #1333).** `Workflow:HeaderExposure:Deny` (platform setting, empty by
+default) lists request header names that are never written to the transition record, are removed from
+history rows (older rows on read), are **absent from `context.Headers` in every script and mapping**, and are
+not carried to a SubFlow parent. Before an environment lists a header (e.g. `authorization`, `cookie`,
+`x-api-key`), check that no mapping reads it — an `Authorization` pass-through mapping stops seeing it.
 
 When the schema cannot be read, a surface serves the row **as stored** (tokens stay tokens) — never
 plaintext. Bump the schema **version** whenever you change `x-roles` / `x-masking` / `x-encryption`:

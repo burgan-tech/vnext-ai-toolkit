@@ -113,6 +113,23 @@ caller is the point; then write that intent down in the design. Needs schema ≥
 `updateData` (`additionalProperties: false`) but passes **unchecked** on state and shared transitions
 (open objects — gap D15), and a runtime ≤ 0.0.104 ignores it, so the payload is not validated at all.
 
+### 1.2 Master-schema preview at intake (0.0.107, #1327)
+
+Before admission, the body of a **manual transition or start** is merged onto the latest instance data in
+memory and validated against the flow's **master schema**. A body the write would refuse — e.g. a field a
+closed master schema (`additionalProperties: false`) does not allow, a wrong type — answers **400** with
+`validationErrors[].members`; the instance is not set Busy, no job is queued, nothing is written (log 10268).
+Up to 0.0.106 the request was admitted (200 / 202) and the write failed inside the pipeline, **faulting the
+instance**.
+
+- **Not previewed** (unchanged — the write still validates every data version and can fault): transitions with a
+  mapping, automatic / scheduled / event hops, requests relayed to an active SubFlow, flows without a master
+  schema, master schemas with `x-encryption` paths, bodies carrying an `x-storage` file node.
+- Tests: assert **400** for a body that breaks the master schema, not a Faulted instance.
+- Operator switch: `WorkflowExecution:InstanceDataWrite:IntakeMasterSchemaPreview=false` restores the old
+  behaviour.
+- An instance faulted that way **after** admission (mapping case) is now retryable — `incidents-and-retry.md` §4.
+
 ## 2. Admission kinds (`ITransitionAdmissionService.cs`)
 
 Busy is the mutex. The first hop does an Active→Busy compare-and-set under a ~5 s status lock; the

@@ -1,0 +1,159 @@
+{
+  "key": "child-call",
+  "version": "1.0.0",
+  "domain": "dc",
+  "flow": "sys-flows",
+  "flowVersion": "1.0.0",
+  "tags": [
+    "fixture"
+  ],
+  "attributes": {
+    "type": "F",
+    "labels": [
+      {
+        "language": "en-US",
+        "label": "x"
+      }
+    ],
+    "startTransition": {
+      "key": "start",
+      "target": "read",
+      "versionStrategy": "Minor",
+      "triggerType": 0,
+      "labels": [
+        {
+          "language": "en-US",
+          "label": "x"
+        }
+      ]
+    },
+    "states": [
+      {
+        "key": "read",
+        "stateType": 1,
+        "subType": 0,
+        "versionStrategy": "Minor",
+        "labels": [
+          {
+            "language": "en-US",
+            "label": "x"
+          }
+        ],
+        "onEntries": [
+          {
+            "order": 1,
+            "task": {
+              "key": "get-parent",
+              "domain": "dc",
+              "flow": "sys-tasks",
+              "version": "1.0.0"
+            },
+            "mapping": {
+              "location": "./src/ReadParentMapping.csx",
+              "code": ""
+            }
+          },
+          {
+            "order": 2,
+            "task": {
+              "key": "http-get-cities",
+              "domain": "dc",
+              "flow": "sys-tasks",
+              "version": "1.0.0"
+            },
+            "mapping": {
+              "location": "./src/UploadScanMapping.csx",
+              "code": ""
+            },
+            "errorBoundary": {
+              "onError": [
+                {
+                  "errorCodes": [
+                    "*"
+                  ],
+                  "action": 5,
+                  "priority": 10
+                }
+              ]
+            }
+          }
+        ],
+        "transitions": [
+          {
+            "key": "go",
+            "target": "child",
+            "versionStrategy": "Minor",
+            "triggerType": 0,
+            "labels": [
+              {
+                "language": "en-US",
+                "label": "x"
+              }
+            ],
+            "view": {
+              "view": {
+                "key": "apply-view",
+                "domain": "dc",
+                "flow": "sys-views",
+                "version": "1.0.0"
+              },
+              "loadData": false
+            }
+          }
+        ]
+      },
+      {
+        "key": "child",
+        "stateType": 4,
+        "subType": 0,
+        "versionStrategy": "Minor",
+        "labels": [
+          {
+            "language": "en-US",
+            "label": "x"
+          }
+        ],
+        "subFlow": {
+          "type": "S",
+          "process": {
+            "key": "quote-calc",
+            "domain": "dc",
+            "flow": "sys-flows",
+            "version": "1.0.0"
+          },
+          "mapping": {
+            "location": "./src/ChildStartMapping.csx",
+            "code": ""
+          }
+        },
+        "transitions": [
+          {
+            "key": "finish",
+            "target": "done",
+            "versionStrategy": "Minor",
+            "triggerType": 1,
+            "labels": [
+              {
+                "language": "en-US",
+                "label": "x"
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "key": "done",
+        "stateType": 3,
+        "subType": 1,
+        "versionStrategy": "Minor",
+        "labels": [
+          {
+            "language": "en-US",
+            "label": "x"
+          }
+        ],
+        "transitions": []
+      }
+    ]
+  }
+}

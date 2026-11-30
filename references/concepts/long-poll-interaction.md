@@ -192,7 +192,7 @@ Details in `subflow-overrides.md`.
 2. `terminate: true` states: keep them short-lived; set `fallbackTimeoutSeconds` for the slowest
    acceptable render.
 3. Choose the arm: roles when the channel is a role; rule when it is a header. Never both.
-4. In a SubFlow child, forward the credential headers (`role`, `sub`, `act_sub`) from the parent mapping.
+4. In a SubFlow child, the caller's credential headers (`role`, `sub`, `act_sub`) arrive on their own since 0.0.107 (#1310) — do not forward them in the parent mapping. Up to 0.0.106 a same-domain child saw only what the mapping set. To stop the child pausing for the caller's roles, blank `role` in the input mapping (`["role"] = ""`).
 5. Client contract: on `interaction.terminateLongPoll === true` → stop polling → render → POST
    `ack.href` → resume polling. On `terminateLongPoll === false` → keep polling, using
    `fallbackTimeoutSeconds` as the window.

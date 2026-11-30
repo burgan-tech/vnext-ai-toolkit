@@ -597,6 +597,33 @@ transitions take neither form.
 [declarative-task-mappings.md](../../references/concepts/declarative-task-mappings.md),
 [mapping-types.md](../../references/concepts/mapping-types.md); the `migrate-to-blocks` skill.
 
+## 24. Behaviour changes of runtime 0.0.107
+
+**Scanner:** the `## davranis degisiklikleri (0.0.107)` block, plus `behaviour107` in
+`--json`. Printed whatever the runtime: each line says "simdi gecerli" on 0.0.107+ and "0.0.107'e
+geciste" below it, so it doubles as the upgrade to-do list.
+
+| Line | What changes on 0.0.107 | Recommend |
+|---|---|---|
+| `!! errorBoundary'siz task` | a task that answers a business failure with no boundary on the task, its state or the workflow now **faults the transition** with an incident (vnext #1312); before, the hook stopped silently and the transition completed | per task: `Ignore` / `Log` boundary for tolerated codes, a boundary `transition` for an expected path change, nothing for a real fault. Script/local tasks that cannot business-fail can stay |
+| `Ignore/Log kurali olan workflow` | the tasks after a failure handled by `Ignore` / `Log` now run (before, the hook stopped there) | check that the later tasks tolerate the earlier one having failed; use `Abort` or a condition where they do not |
+| `elle kimlik aktarimi` | an instance-call mapping (SubFlow `S` start, StartTrigger / DirectTrigger / SubProcess / GetInstance*) that copies `sub` / `act_sub` from `Headers` is redundant — an absent key is filled from the caller (#1310) | drop the copy |
+| `!! bos kimlik basligi` | a blank `sub` / `act_sub` / `position` / `client_id` / `role` on an instance call now **withholds** the credential; up to 0.0.106 it was refilled from the caller | blank only where the identity must not reach the target; otherwise remove the key |
+| `!! SubFlow mapping Headers = new { … }` | an anonymous-object `Headers` fails the SubFlow start with `Instance:100023` (it was silently ignored) | `Dictionary<string, string?>` or `ExpandoObject` |
+| `transition view loadData:false` | the form now opens **empty** (#1319); before, it opened pre-filled with the record | keep `false` for fresh input; `loadData: true` for an edit form |
+| `HTTP task body'sinde base64` | heuristic: an `HttpTask` mapping that base64-encodes into `SetBody` / `SetRawBody` | if the target is an upload API, `AddMultipartFile` (0.0.107, #1355) |
+
+**Verify:** the credential and base64 lines read text, not semantics — open each file. A Notification
+or HTTP task's headers keep the fill-when-blank rule and are not listed.
+
+**Docs:** toolkit references
+[incidents-and-retry.md](../../references/concepts/incidents-and-retry.md) §3,
+[roles-and-authorization.md](../../references/concepts/roles-and-authorization.md) § Credential headers,
+[state-function-response.md](../../references/concepts/state-function-response.md),
+[task-types.md](../../references/concepts/task-types.md) § 6 Http — file uploads; vnext-meta migrations
+`unbounded-task-failure-faults-transition`, `same-domain-subflow-carries-caller-credential`,
+`transition-view-load-data-honoured`.
+
 ## Tooling (optional)
 
 If the user asks about build or validation speed, the template tooling at the domain root is

@@ -121,6 +121,25 @@ Checklist:
     ignored — since 0.0.104 that item carries the inner code (`Task:<type>:<key>:<status>`).
   - a state-level `subFlow.type: "P"` (use SubProcessTask 14);
     `interaction.longPoll` without exactly one of `roles`/`rule`.
+- AI Agent (`references/concepts/ai-agent-state.md`; experimental, runtime ≥ 0.0.107 / schema ≥ 0.0.62):
+  - `stateType: 6`, `agent`, a transition `description`, task type `"24"` or a `sys-agents` component on
+    a workspace below runtime 0.0.107 or schema 0.0.62; an `agent` block on a non-AiAgent state; an AiAgent
+    state with `subType` other than 0/5, or with a `subFlow`.
+  - missing `decision.fallback`; a reserved exit (`fallback`, `onExhausted`, `onApprovalRequest`) that is
+    not an automatic transition of the state or that carries a `rule`; a `triggerKind: 10` transition on the
+    state that is not the fallback.
+  - `decision.mode: model` (the default) with fewer than two candidates (rule-less automatic transitions
+    minus reserved exits and `exclude`); `rules` mode with a rule-less non-reserved automatic transition;
+    `script` mode without `decision.mapping`; a `hints` key that is not a candidate.
+  - `sys-agents`: no `provider` / `instructions`; a provider that looks like an endpoint or key; `output.schema`
+    or a tool `parameters` not `type: object`; tool names not `^[a-zA-Z0-9_-]{1,64}$` or not unique (MCP:
+    prefix + name); a task tool with both `mapping` and `input`/`output` blocks; an MCP tool with an empty
+    `allow`; policy values above the environment ceilings or `retry.maxAttempts` outside 1–5; `memory.key`
+    without mode `key` (or the reverse); a FanOut task as a tool.
+  - fields schema 0.0.62 accepts but the runtime does not run: tool `requiresApproval: true` (publish error),
+    state `mode` / `agents[]` (teams), `prompt.messages` / `prompt.context`, `memory.compaction` — not read.
+  - Mcp task: a plain-text `headers` value or credential outside `secretRef`; `readResource` without `uri`,
+    `getPrompt` without `prompt`, `callTool` without `tool`; `timeoutSeconds` outside 1–120.
 - Tasks / functions / scripts:
   - CacheAside `keyExpression` or the `cacheaside` invocation mode — removed in
     0.0.99; use `key` (string or script) on a runtime ≥ 0.0.99 (`task-types.md`).
@@ -157,6 +176,27 @@ Checklist:
     than the components;
   - an authorization test that asserts read 200s or a PATCH status instead of
     `authorize` verdicts / the `transitions[]` list.
+- Runtime 0.0.107 behaviour (`domain-check` check 24 lists the sites):
+  - a task that can answer a business failure with **no** `errorBoundary` on the task, its state or
+    the workflow — on 0.0.107 it faults the transition (it moved on silently before); a design that
+    relies on an automatic transition reading the failed task's output instead of a boundary
+    (`incidents-and-retry.md` §3);
+  - an instance-call mapping (SubFlow `S` start, StartTrigger / DirectTrigger / SubProcess /
+    GetInstance*) that copies `sub` / `act_sub` from `Headers` (redundant) or writes a credential
+    blank while expecting the caller's identity (blank now withholds it); a SubFlow `Headers` that
+    is not a `Dictionary<string, string?>` / `ExpandoObject` is a **blocker** (`Instance:100023`)
+    (`roles-and-authorization.md` § Credential headers);
+  - a transition view that relies on being pre-filled without `loadData: true`, or rule entries
+    with different `loadData` values;
+  - a file sent as base64 in an HTTP task `body` where the target takes `multipart/form-data`
+    (`AddMultipartFile`, `task-types.md` § 6 Http — file uploads);
+  - a test that expects a Faulted instance for a body that breaks the master schema — 0.0.107
+    answers 400 at intake (`transition-pipeline.md` §1.2).
+
+**Suggestions** (AI Agent): a candidate without a `description` or hint (the model reads its label or
+key); a loop back into an AiAgent state without `policy.maxEntries` + `onExhausted`; a decision a rule
+could make; an agent output not declared in the master schema; tests that do not use the `local`
+provider or do not cover the fallback.
 
 **Suggestions**: human states (`subType: 6`) without `queryRoles` (hidden from the
 human-task list) or without a `humanTask` write; `errorBoundary.onError[].action` given

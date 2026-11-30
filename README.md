@@ -14,7 +14,7 @@ It ships these capabilities:
 
 1. **Seven specialized agents** that form a build pipeline — `analyst` → `architect` → `component-author` → `validator` → (`security-reviewer` + `doc-writer`), with `reviewer` for PR-style checks.
 2. **A multi-turn design orchestrator** (`vnext-architect`) for designing a whole workflow end-to-end — discovery → state machine → components → tests — through a structured decision tree.
-3. **Nineteen skills** — one umbrella reference skill (`authoring-vnext-components`) plus eighteen focused authoring, testing and review skills (`workflow-scaffold`, `view-design`, `schema-design`, `component-task`, `component-function`, `component-extension`, `component-mapping`, `integration-test`, `e2e-local`, `validate-and-fix`, `security-audit`, `domain-check`, `migrate-to-blocks`, `report-runtime-issue`).
+3. **Twenty skills** — one umbrella reference skill (`authoring-vnext-components`) plus nineteen focused authoring, testing and review skills (`workflow-scaffold`, `view-design`, `schema-design`, `component-task`, `component-function`, `component-extension`, `component-mapping`, `component-agent`, `process-decompose`, `domain-request`, `cluster-publish`, `backoffice-menu`, `integration-test`, `e2e-local`, `validate-and-fix`, `security-audit`, `domain-check`, `migrate-to-blocks`, `report-runtime-issue`).
 4. **Twelve slash commands** — `/vnext-ai-toolkit:vnext-init`, `/vnext-ai-toolkit:vnext-update`, `/vnext-ai-toolkit:new-component`, `/vnext-ai-toolkit:vnext-design-process`, `/vnext-ai-toolkit:validate`, `/vnext-ai-toolkit:review-components`, `/vnext-ai-toolkit:build`, `/vnext-ai-toolkit:e2e`, `/vnext-ai-toolkit:security-audit`, `/vnext-ai-toolkit:domain-check` and `/vnext-ai-toolkit:report-issue` — as entry points.
 
 ## Install

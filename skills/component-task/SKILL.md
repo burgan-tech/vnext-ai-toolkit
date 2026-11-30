@@ -45,12 +45,13 @@ Ask:
 ### 3. Choose the task type (from schema + catalog)
 
 Render `AskUserQuestion` with the enum from the task schema, annotated from
-`references/concepts/task-types.md` (the full 1–23 catalog with config shapes, default execution
+`references/concepts/task-types.md` (the full 1–24 catalog with config shapes, default execution
 location and pitfalls). Most common picks:
 
 | Need | Type | Notes |
 |---|---|---|
 | HTTP / REST call | `6` Http | runs **in-process on Orchestration** (routed Local since 0.0.94); MockLab URL in dev |
+| File upload (`multipart/form-data`, `curl -F file=@…`) | `6` Http, `method: "POST"` | parts added by the `InputHandler` with `AddMultipartFile` / `AddMultipartField` (runtime ≥ 0.0.107) — never base64 in `body`; needs a `.csx` (§7) |
 | C# logic, no external call | `7` Script | |
 | SMS / email / push | `10` Notification | needs `INotificationMapping` |
 | Start another workflow | `11` StartTrigger | same-domain → in-process; `sync` defaults to `false` |
@@ -62,6 +63,7 @@ location and pitfalls). Most common picks:
 | Dapr state store get/set/delete | `17` StateStore | Local; custom `storeName` needs an orchestrator-scoped Dapr component |
 | Cache an expensive task's result | `18` CacheAside | source runs as a real task; `sourceMapping` shapes what is cached; `key` string or script (0.0.99 — §4 below) |
 | LLM conversation via Dapr | `20` DaprConversation | Remote |
+| Call a remote MCP server (one tool / resource / prompt), or expose its tools to an agent | `24` Mcp | experimental, runtime ≥ 0.0.107 / schema ≥ 0.0.62; Orchestration in-process; endpoint host must be in `Mcp:AllowedHosts`; credentials **only** via `secretRef` (`auth`, `headers`) — a plain-text header is a publish error (`references/concepts/ai-agent-state.md` §6) |
 | **Same work over a data-driven collection** | `21` FanOut | see `references/concepts/fan-out.md`; ask this whenever the user says "for each …" |
 | Internal service via Dapr | `3` DaprService | Local; `httpVerb` must be set |
 | Async messaging | `4` DaprPubSub | Remote; `topic` used verbatim — under Kafka name it `vnext.{domain}.{environment}.{event}` (0.0.100) |
@@ -181,7 +183,7 @@ Write to the path from Step 1.
 
 ### 7. Shape the caller's binding: declarative blocks first, `.csx` when needed
 
-Follow the version gate in `references/concepts/declarative-task-mappings.md` § Version gate: on `runtimeVersion` >= 0.0.107 scaffold the caller's binding with declarative `input` / `output` blocks (`select`, `into`, `set`; no `.csx`) by default; below 0.0.107 write the `.csx`. The `API_BASEURL` placeholder of §3 is one input expression: `"$.url": "task.url.ToString().Replace(\"API_BASEURL\", config.get(\"<Key>\", \"<default>\"))"`. Fall back to an `IMapping` `.csx` when the binding needs secrets, file reads, loops or helpers, and always for FanOut (21), Notification (10) and Human tasks, which reject blocks. A binding carries `mapping` **or** blocks, never both.
+Follow the version gate in `references/concepts/declarative-task-mappings.md` § Version gate: on `runtimeVersion` >= 0.0.107 scaffold the caller's binding with declarative `input` / `output` blocks (`select`, `into`, `set`; no `.csx`) by default; below 0.0.107 write the `.csx`. The `API_BASEURL` placeholder of §3 is one input expression: `"$.url": "task.url.ToString().Replace(\"API_BASEURL\", config.get(\"<Key>\", \"<default>\"))"`. Fall back to an `IMapping` `.csx` when the binding needs secrets, file reads, multipart parts, loops or helpers, and always for FanOut (21), Notification (10) and Human tasks, which reject blocks. A binding carries `mapping` **or** blocks, never both.
 
 When a `.csx` is needed: most consumers (transitions, functions) attach a mapping to their reference of this task. The mapping lives in the **caller's** `src/` folder, not the task's:
 
@@ -189,6 +191,24 @@ When a `.csx` is needed: most consumers (transitions, functions) attach a mappin
 - Function task: `{paths.functions}/{function-key}/src/{ClassName}Mapping.csx`
 
 For `NotificationTask`, the mapping implements `INotificationMapping` (per-channel). For all other tasks, the mapping usually implements `IMapping`.
+
+**Upload endpoint (HTTP task, runtime ≥ 0.0.107).** When the user describes an upload / `-F file=@…` endpoint, the
+`InputHandler` builds the body from parts and returns an empty `ScriptResponse` (whatever it returns is journaled — never
+the bytes):
+
+```csharp
+public Task<ScriptResponse> InputHandler(WorkflowTask task, ScriptContext context)
+{
+    var http = (HttpTask)task;
+    var base64 = (string)GetPropertyValue(context.Body, "content");
+    http.AddMultipartFile("file", Convert.FromBase64String(base64), "scan.pdf", "application/pdf");
+    return Task.FromResult(new ScriptResponse());
+}
+```
+
+For an `x-storage` file read the bytes with `GetFileAsync` and pass `f.Content, f.Name, f.MimeType`. On runtime < 0.0.107
+say that multipart is not available (the script fails to compile) instead of falling back to base64. Details:
+`references/concepts/task-types.md` § "6 Http — file uploads".
 
 Use `references/concepts/csx-contracts.md` for the exact interface signature, standard `using` directives, and class structure. Mapping classes inherit `ScriptBase` and read dynamic data only through its helpers (`HasProperty`, `GetPropertyValue`, `GetList`, …) — direct dynamic access like `context.Instance.Data.x?.y` throws at runtime when the member is absent. Note: `INotificationMapping`'s method is `ChannelHandler(string channel, ScriptContext context)`, not `Handler`.
 
